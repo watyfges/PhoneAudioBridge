@@ -1,0 +1,47 @@
+=== AirPlay wireless receiver smoke test (xenos1337/AirPlayServer AirPlayCore v1.4.0) ===
+time (local): 2026-12-17 01:48:09 +08:00
+OS: Microsoft Windows 10.0.26300 (X64)
+.NET: .NET 10.0.11; process x64=True; logical CPUs=16
+process id: 50460
+runtime dir: D:\coding\iPhoneAudio\new\engine\AirPlayReceiver\runtime
+evidence: D:\coding\iPhoneAudio\new\engine\AirPlayReceiver\smoke\evidence-visible-host.txt
+mode: idleSeconds=1, rename=False, secondStartStop=False, visibleHost=True
+  --visible-host: the host window is shown on purpose to verify that AirPlayCore's video child stays hidden.
+
+-- 1. runtime files --
+  AirPlayCore.dll     102400 bytes  sha256 85cf64e98a2303bdb031438775d9f353a278ea30af3f28191df1327b7cbe561a
+  airplay2dll.dll     440320 bytes  sha256 6d1e821c69c55277e1441bc4678b77e77e747da54be7732a559df919dfff3639
+  dnssd.dll            51200 bytes  sha256 577e63a2b3fc6bafea834b40a830753653edc61bdd03a6818ef25f9956f3ed83
+  SDL2.dll           1599488 bytes  sha256 32ef4501d8c81b7f34e700da215f14ec52d61d11c7c18756d9c38d6e4f24ec1a
+  avcodec-62.dll     1845248 bytes  sha256 447d9ed7cf6d8e83f533eafff5c34cc6f787af87e05287d63bcac8168e89d97f
+  avutil-60.dll      1008640 bytes  sha256 961001274b82ad2949e408782f3fcddae2aa079344ae11d60db28a5b3df70401
+  [PASS] all 6 required runtime DLLs are present
+  SetDllDirectory(runtime) -> True (Win32 error 0)
+  [PASS] runtime directory registered for native dependency resolution
+
+-- 2. Bonjour state before start --
+  sc.exe query "Bonjour Service": exit=0, parsed state=STOPPED ("STATE              : 1  STOPPED")
+  DNS-SD IPC listeners on TCP 5354: pid 44332 @ 127.0.0.1:5354
+  NOTE: the native receiver only needs a DNS-SD responder on 127.0.0.1:5354. Normally that is Apple's
+        "Bonjour Service" (mDNSResponder.exe). In a non-elevated test session where the service
+        cannot be started, Apple's mDNSResponder.exe run manually in -server debug mode is equivalent.
+  [PASS] a DNS-SD IPC responder is reachable on TCP 5354 (Bonjour service or test daemon)
+
+-- 3. top-level host window --
+  host hwnd=0x264158E, class='PhoneAudioBridge.AirPlay.Smoke.Host', rect=(80,80)-(400,260), IsWindowVisible=True
+  [PASS] host window is visible (WS_VISIBLE, --visible-host)
+
+-- 4. engine Initialize / Start --
+[event] StateChanged: Stopped (serverError=None) - Apple's "Bonjour Service" is stopped. Starting it requires administrator rights; the receiver cannot advertise itself until it runs.
+  Initialize OK. BonjourStatus=Stopped, BonjourError=0, LastError='Apple's "Bonjour Service" is stopped. Starting it requires administrator rights; the receiver cannot advertise itself until it runs.'
+  native ap_is_receiver_name_valid('iPhone Audio Bridge') accepted our options (validated in wrapper).
+  options: name='iPhone Audio Bridge', volume=60, PIN=false, advertised=1920x1080 (custom, no monitor matching), quality=Balanced, cleanFeed=0 (screenCast=0)
+[event] StateChanged: Starting (serverError=None)
+  Start() -> True after 175 ms
+  [PASS] AirPlayCore ap_start() accepted the hidden host window
+[event] StateChanged: Faulted (serverError=PortInUse) - Another program is using one of the AirPlay TCP ports (5001 or 7001). Close it and try again.
+  [FAIL] receiver reached Running in 528 ms (limit 15000 ms)
+  state=Faulted, ServerError=PortInUse, LastError='Another program is using one of the AirPlay TCP ports (5001 or 7001). Close it and try again.'
+[event] StateChanged: Stopped (serverError=None)
+
+RESULT: 5 check(s) passed, 1 check(s) failed

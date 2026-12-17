@@ -1,0 +1,32 @@
+声桥 / PhoneAudioBridge
+Copyright (C) 2026 PhoneAudioBridge contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, version 3 only (GPL-3.0-only).
+
+This program is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full license text is in LICENSE. Third-party components and their separate
+licenses are indexed in THIRD_PARTY_NOTICES.md and licenses/README.md.
+
+Original project code: src/PhoneAudioBridge, build.ps1, tools, docs, and the
+integration code under engine/AirPlayReceiver (wrapper, harness, docs) and
+engine/WiredCapture (wrapper, driver helper scripts, build tooling), except
+where a file states otherwise.
+
+WiredAudioEngine.dll is a derivative work of Mirract / iPhoneMirror
+(https://github.com/RayrenSX/iPhoneMirror, GPL-3.0-only) with an audio-only
+modification. Modified source and patch are provided under
+engine/WiredCapture/native/. AirPlayCore.dll and airplay2dll.dll are from
+AirPlayServer v1.4.0 (https://github.com/xenos1337/AirPlayServer) and carry
+their own third-party notices, including PlayFair under GPL-3.0.
+
+Corresponding source for GPL/LGPL components is available in this repository
+and via the upstream URLs recorded in licenses/ and engine/*/INTEGRATION.md.
+If you redistribute only the compiled portable package, you must also provide
+the corresponding source or a valid written offer as required by those
+licenses.
+

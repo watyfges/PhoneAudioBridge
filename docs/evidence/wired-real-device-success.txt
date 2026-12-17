@@ -1,0 +1,28 @@
+声桥有线真机证据摘录（来自开发机真机完整日志；关键成功片段见下）
+设备：iPhone18,3，iOS 27.3；libusb0 过滤驱动；2026-12-17 12:49 首次后端+helper修复后仍因锁屏握手失败，13:02 重启 iPhone 后成功。
+
+=== 1) 修复后的后端顺序 / helper 激活（12:49 尝试，手机锁屏，无 PING） ===
+2026-12-17 12:49:00.653 [tid=564911387117303658] [seq=60] [level=INFO] [category=im] [session=00002D84-000000C76085BC0C] im_start_capture udid_fp=anon-f7b9ddaca81fdfb959bee31c render_limit=0x0 render_fps_limit=0 play_audio=true volume=0.700
+2026-12-17 12:49:00.656 [tid=564911387117303658] [seq=62] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_backend_order safety=unsafe safety_diagnostic="legacy libusb0 is stacked with AppleLowerFilter/AppleKmdfFilter" preferred=libusb1_then_libusb0_then_usbdk active_backend=none order=libusb1,libusb0,usbdk
+2026-12-17 12:49:00.656 [tid=564911387117303658] [seq=63] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_backend_attempt backend=libusb1 begin
+2026-12-17 12:49:00.694 [tid=564911387117303658] [seq=64] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_backend_attempt backend=libusb1 target_not_found
+2026-12-17 12:49:00.695 [tid=564911387117303658] [seq=65] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_backend_attempt backend=libusb0 begin
+2026-12-17 12:49:00.697 [tid=564911387117303658] [seq=66] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_backend_attempt backend=libusb0 selected topology=bus-0:00000000:\\.\libusb0-0001--0x05ac-0x12a8 active_configuration=4 quicktime_descriptor=false
+2026-12-17 12:49:00.697 [tid=7574700297499734627] [seq=67] [level=INFO] [category=capture] [session=00002D84-000000C76085BC0C] capture_run begin device_fp=anon-f7b9ddaca81fdfb959bee31c backend=libusb0 product_type=iPhone18,3 usb_display_size=1206x2622 display_size_source=model render_fps_limit=0 audio=true volume=0.700 decoder_policy=auto color_policy=0
+2026-12-17 12:49:00.698 [tid=7574700297499734627] [seq=69] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_identity device_fp=anon-f7b9ddaca81fdfb959bee31c pid=12a8 configs=4/4 active_config=4 active_config_known=true expected_qt_config=5 topology=bus-0:00000000:\\.\libusb0-0001--0x05ac-0x12a8
+2026-12-17 12:49:02.694 [tid=7574700297499734627] [seq=70] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_configuration_helper operation=activate exit_code=0
+2026-12-17 12:49:02.701 [tid=7574700297499734627] [seq=73] [level=INFO] [category=libusb0] [session=00002D84-000000C76085BC0C] libusb0_quicktime_open claim=success configuration_initialized=true configuration=5 interface=2 exact_serial=true
+2026-12-17 12:49:04.736 [tid=7574700297499734627] [seq=76] [level=WARN] [category=usb] [session=00002D84-000000C76085BC0C] quicktime_handshake recovery_error=QuickTime bulk write: libusb0 error -116 control_kick=true
+2026-12-17 12:49:04.736 [tid=7574700297499734627] [seq=77] [level=INFO] [category=stream] [session=00002D84-000000C76085BC0C] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=4 usb_empty_reads=4 usb_read_max_ms=259.218 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+
+=== 2) 手机重启后成功（13:02:24 起） ===
+2026-12-17 13:02:24.244 [tid=11503059722865153744] [seq=503] [level=INFO] [category=im] [session=00002D84-000000C76085BC0C] im_start_capture udid_fp=anon-f7b9ddaca81fdfb959bee31c render_limit=0x0 render_fps_limit=0 play_audio=true volume=0.700
+2026-12-17 13:02:26.352 [tid=5631353693619585459] [seq=513] [level=INFO] [category=usb] [session=00002D84-000000C76085BC0C] usb_configuration_helper operation=activate exit_code=0
+2026-12-17 13:02:26.359 [tid=5631353693619585459] [seq=516] [level=INFO] [category=libusb0] [session=00002D84-000000C76085BC0C] libusb0_quicktime_open claim=success configuration_initialized=true configuration=5 interface=2 exact_serial=true
+...
+2026-12-17 13:04:52.730 [tid=5631353693619585459] [seq=984] [level=INFO] [category=stream] [session=00002D84-000000C76085BC0C] stream_activity video_frames=8655 audio_packets=6770 need_sent=8656 reply_received=0 video_age_ms=0 audio_age_ms=7 video_silence_ms=0 media_silence_ms=0 usb_reads=219 usb_empty_reads=0 usb_read_max_ms=27.575 usb_reply_max_ms=0.446 packet_batch_max_ms=0.465
+2026-12-17 13:05:20.562 [tid=5631353693619585459] [seq=1063] [level=INFO] [category=qt] [session=00002D84-000000C76085BC0C] qt_audio_sample packet=8075
+
+=== 3) 正常停止/恢复 ===
+
+（摘录省略。完整真机日志的 13:12:33–46 显示停止请求、`usb_configuration_helper operation=restore exit_code=0`、USB 配置回到 Apple 原生状态。音频包计数从 0 持续增长到 8000+，视频包仅计数、不参与解码。）

@@ -1,0 +1,22 @@
+# Build and run artifacts
+**/bin/
+**/obj/
+src/PhoneAudioBridge/data/
+*.pdb
+*.log
+
+# Local release output (produced by build.ps1)
+/dist/
+
+# Development-only scratch (not part of the deliverable)
+/probe/
+/research/
+/screenshots/
+
+# User-provided QuickTime v1.0.0 reference package (not part of this project)
+/v1.0.0/
+/v1.0.0.rar
+
+# Local tools
+.tools/
+.vs/

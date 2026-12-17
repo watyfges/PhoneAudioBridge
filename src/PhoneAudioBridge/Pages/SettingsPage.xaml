@@ -1,0 +1,322 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="PhoneAudioBridge.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:PhoneAudioBridge.Controls"
+    Background="Transparent">
+    <ScrollViewer
+        VerticalScrollBarVisibility="Auto"
+        HorizontalScrollBarVisibility="Disabled"
+        IsTabStop="False">
+        <StackPanel
+            MaxWidth="940"
+            HorizontalAlignment="Left"
+            Padding="34,22,34,38"
+            Spacing="18">
+
+            <StackPanel Spacing="8">
+                <TextBlock Text="PREFERENCES" Style="{StaticResource EyebrowTextStyle}" />
+                <TextBlock Text="设置" Style="{StaticResource HeroTitleTextStyle}" />
+                <TextBlock
+                    MaxWidth="660"
+                    HorizontalAlignment="Left"
+                    Style="{StaticResource HeroSubtitleTextStyle}"
+                    Text="声桥保持简单：没有常驻服务、没有虚拟声卡、没有开机启动项。所有设置都只留在本机。" />
+            </StackPanel>
+
+            <!-- Sound output -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="22">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Border
+                        Width="42"
+                        Height="42"
+                        CornerRadius="12"
+                        Background="{ThemeResource BrandAccentSubtleBrush}"
+                        VerticalAlignment="Center">
+                        <FontIcon
+                            FontSize="18"
+                            Glyph="&#xE767;"
+                            Foreground="{ThemeResource BrandAccentBrush}"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
+                        <TextBlock Text="声音输出" FontWeight="SemiBold" FontSize="15" />
+                        <TextBlock
+                            Style="{StaticResource CaptionTextStyle}"
+                            Text="跟随 Windows 的默认播放设备。可在系统设置里切换扬声器、耳机或蓝牙设备。" />
+                    </StackPanel>
+                    <Button
+                        Grid.Column="2"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource SecondaryActionButtonStyle}"
+                        Click="OpenSoundSettingsButton_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <FontIcon FontSize="13" Glyph="&#xE713;" />
+                            <TextBlock Text="打开声音设置" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Component health -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="22">
+                <StackPanel Spacing="14">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="组件状态" Style="{StaticResource SectionTitleTextStyle}" />
+                            <TextBlock
+                                Style="{StaticResource CaptionTextStyle}"
+                                Text="快速确认有线、无线与驱动各自是否就绪。" />
+                        </StackPanel>
+                        <Button
+                            x:Name="RecheckButton"
+                            Grid.Column="1"
+                            Style="{StaticResource SecondaryActionButtonStyle}"
+                            Click="RecheckButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontSize="13" Glyph="&#xE72C;" />
+                                <TextBlock Text="重新检测" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+
+                    <StackPanel Spacing="0">
+                        <Grid Padding="0,10" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="有线采集引擎" FontWeight="Medium" FontSize="14" />
+                                <TextBlock
+                                    x:Name="WiredEngineDetail"
+                                    Style="{StaticResource CaptionTextStyle}"
+                                    Text="正在检测 QuickTime / USB 音频核心…" />
+                            </StackPanel>
+                            <controls:StatusPill
+                                x:Name="WiredEnginePill"
+                                Grid.Column="1"
+                                Text="检测中"
+                                Tone="Idle" />
+                        </Grid>
+                        <Border Height="1" Background="{ThemeResource HairlineBrush}" />
+
+                        <Grid Padding="0,10" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="AirPlay 接收核心" FontWeight="Medium" FontSize="14" />
+                                <TextBlock
+                                    x:Name="AirPlayEngineDetail"
+                                    Style="{StaticResource CaptionTextStyle}"
+                                    Text="正在检测无线接收组件…" />
+                            </StackPanel>
+                            <controls:StatusPill
+                                x:Name="AirPlayEnginePill"
+                                Grid.Column="1"
+                                Text="检测中"
+                                Tone="Idle" />
+                        </Grid>
+                        <Border Height="1" Background="{ThemeResource HairlineBrush}" />
+
+                        <Grid Padding="0,10" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Apple Bonjour" FontWeight="Medium" FontSize="14" />
+                                <TextBlock
+                                    x:Name="BonjourDetail"
+                                    Style="{StaticResource CaptionTextStyle}"
+                                    Text="用于让 iPhone 在局域网里发现这台电脑。" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <controls:StatusPill
+                                    x:Name="BonjourPill"
+                                    Text="检测中"
+                                    Tone="Idle" />
+                                <Button
+                                    x:Name="BonjourActionButton"
+                                    Style="{StaticResource SecondaryActionButtonStyle}"
+                                    MinHeight="34"
+                                    Padding="12,0"
+                                    CornerRadius="10"
+                                    Click="BonjourActionButton_Click"
+                                    Visibility="Collapsed">
+                                    <TextBlock Text="启动" FontSize="12" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                        <Border Height="1" Background="{ThemeResource HairlineBrush}" />
+
+                        <Grid Padding="0,10" ColumnSpacing="12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="USB 过滤驱动" FontWeight="Medium" FontSize="14" />
+                                <TextBlock
+                                    x:Name="DriverDetail"
+                                    Style="{StaticResource CaptionTextStyle}"
+                                    Text="只有使用有线模式时才需要，安装一次即可。" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <controls:StatusPill
+                                    x:Name="DriverPill"
+                                    Text="检测中"
+                                    Tone="Idle" />
+                                <Button
+                                    x:Name="DriverInstallButton"
+                                    Style="{StaticResource SecondaryActionButtonStyle}"
+                                    MinHeight="34"
+                                    Padding="12,0"
+                                    CornerRadius="10"
+                                    Click="DriverInstallButton_Click"
+                                    Visibility="Collapsed">
+                                    <TextBlock Text="安装" FontSize="12" />
+                                </Button>
+                                <Button
+                                    x:Name="DriverUninstallButton"
+                                    Style="{StaticResource SecondaryActionButtonStyle}"
+                                    MinHeight="34"
+                                    Padding="12,0"
+                                    CornerRadius="10"
+                                    Click="DriverUninstallButton_Click"
+                                    Visibility="Collapsed"
+                                    ToolTipService.ToolTip="移除 libusb0 过滤绑定，恢复 iPhone 使用 Apple 原生 USB 驱动">
+                                    <TextBlock Text="恢复原生" FontSize="12" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Data and privacy -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="22">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="3">
+                        <TextBlock Text="数据与隐私" Style="{StaticResource SectionTitleTextStyle}" />
+                        <TextBlock
+                            Style="{StaticResource CaptionTextStyle}"
+                            Text="声桥是绿色便携应用：设置与本地诊断日志都保存在程序目录下，删除整个文件夹即可完成清理。" />
+                    </StackPanel>
+
+                    <Border Style="{StaticResource SubtlePanelBorderStyle}" Padding="12,9">
+                        <Grid ColumnSpacing="10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <FontIcon
+                                FontSize="14"
+                                Glyph="&#xE8B7;"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                VerticalAlignment="Center" />
+                            <TextBlock
+                                x:Name="DataPathText"
+                                Grid.Column="1"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                TextTrimming="CharacterEllipsis"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="…\data" />
+                            <Button
+                                Grid.Column="2"
+                                Style="{StaticResource QuietIconButtonStyle}"
+                                Width="32"
+                                Height="32"
+                                Click="OpenDataFolderButton_Click"
+                                ToolTipService.ToolTip="打开数据目录">
+                                <FontIcon FontSize="13" Glyph="&#xE838;" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Button
+                            Style="{StaticResource SecondaryActionButtonStyle}"
+                            Click="OpenDataFolderButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontSize="13" Glyph="&#xE838;" />
+                                <TextBlock Text="打开数据目录" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Style="{StaticResource SecondaryActionButtonStyle}"
+                            Click="OpenLicensesButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontSize="13" Glyph="&#xE8A5;" />
+                                <TextBlock Text="开源许可与致谢" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Style="{StaticResource SecondaryActionButtonStyle}"
+                            Click="OpenReadmeButton_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon FontSize="13" Glyph="&#xE8A5;" />
+                                <TextBlock Text="使用说明" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- About -->
+            <Border Style="{StaticResource CardBorderStyle}" Padding="22">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Image
+                        Width="56"
+                        Height="56"
+                        VerticalAlignment="Top"
+                        Source="Assets/AppIcon-64.png" />
+                    <StackPanel Grid.Column="1" Spacing="5">
+                        <StackPanel Orientation="Horizontal" Spacing="9">
+                            <TextBlock Text="声桥" FontSize="18" FontWeight="SemiBold" />
+                            <TextBlock
+                                x:Name="AboutVersionText"
+                                VerticalAlignment="Bottom"
+                                FontSize="12"
+                                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                                Text="版本 1.0.0" />
+                        </StackPanel>
+                        <TextBlock
+                            Style="{StaticResource BodySecondaryTextStyle}"
+                            Text="把 iPhone 的声音轻巧地送到 Windows。界面与整合代码以 GPL-3.0-only 发布；有线采集与 AirPlay 接收分别复用成熟的 QuickTime 与 AirPlayServer 开源实现，详见开源许可与致谢。" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+                            <Border Style="{StaticResource StatusPillBorderStyle}">
+                                <TextBlock Text="本地处理" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                            <Border Style="{StaticResource StatusPillBorderStyle}">
+                                <TextBlock Text="绿色便携" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                            <Border Style="{StaticResource StatusPillBorderStyle}">
+                                <TextBlock Text="无云端" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

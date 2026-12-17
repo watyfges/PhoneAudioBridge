@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="PhoneAudioBridge.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="声桥 — iPhone 音频投送">
+
+    <Grid x:Name="RootGrid" Background="Transparent">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Drag region. Caption buttons are provided by the system on the right. -->
+        <Grid
+            x:Name="AppTitleBar"
+            Grid.Row="0"
+            Padding="18,0,144,0"
+            Background="Transparent">
+            <StackPanel
+                Orientation="Horizontal"
+                VerticalAlignment="Center"
+                Spacing="9">
+                <Image
+                    Width="20"
+                    Height="20"
+                    Source="Assets/AppIcon-32.png" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Text="声桥" />
+                <Border
+                    Width="1"
+                    Height="11"
+                    Margin="3,0"
+                    Background="{ThemeResource HairlineBrush}" />
+                <TextBlock
+                    VerticalAlignment="Center"
+                    FontSize="12"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="iPhone 音频投送" />
+            </StackPanel>
+            <StackPanel
+                HorizontalAlignment="Right"
+                VerticalAlignment="Center"
+                Orientation="Horizontal"
+                Spacing="6">
+                <FontIcon
+                    FontSize="11"
+                    Glyph="&#xE72E;"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+                <TextBlock
+                    FontSize="11"
+                    Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                    Text="仅在本机处理" />
+            </StackPanel>
+        </Grid>
+
+        <NavigationView
+            x:Name="NavView"
+            Grid.Row="1"
+            AlwaysShowHeader="False"
+            Background="Transparent"
+            IsBackButtonVisible="Collapsed"
+            IsPaneOpen="True"
+            IsPaneToggleButtonVisible="False"
+            IsSettingsVisible="False"
+            IsTabStop="False"
+            IsTitleBarAutoPaddingEnabled="False"
+            OpenPaneLength="228"
+            PaneDisplayMode="Left"
+            SelectionChanged="NavView_SelectionChanged"
+            SelectionFollowsFocus="Disabled"
+            UseSystemFocusVisuals="False">
+            <NavigationView.Resources>
+                <SolidColorBrush x:Key="NavigationViewContentBackground" Color="Transparent" />
+                <Thickness x:Key="NavigationViewContentMargin">0</Thickness>
+            </NavigationView.Resources>
+
+            <NavigationView.PaneHeader>
+                <StackPanel Margin="10,8,8,8" Spacing="4">
+                    <TextBlock
+                        Style="{StaticResource LabelTextStyle}"
+                        Text="连接方式" />
+                </StackPanel>
+            </NavigationView.PaneHeader>
+
+            <NavigationView.MenuItems>
+                <NavigationViewItem
+                    x:Name="WiredNavItem"
+                    Content="有线连接"
+                    IsSelected="True"
+                    Tag="wired"
+                    UseSystemFocusVisuals="False">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8EA;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+                <NavigationViewItem
+                    x:Name="WirelessNavItem"
+                    Content="无线 AirPlay"
+                    Tag="wireless"
+                    UseSystemFocusVisuals="False">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE701;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.MenuItems>
+
+            <NavigationView.FooterMenuItems>
+                <NavigationViewItem
+                    x:Name="SettingsNavItem"
+                    Content="设置"
+                    Tag="settings"
+                    UseSystemFocusVisuals="False">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE713;" />
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
+            </NavigationView.FooterMenuItems>
+
+            <NavigationView.PaneFooter>
+                <Border
+                    Margin="12,8,12,14"
+                    Padding="14,12"
+                    Style="{StaticResource SubtlePanelBorderStyle}">
+                    <StackPanel Spacing="4">
+                        <TextBlock
+                            Style="{StaticResource LabelTextStyle}"
+                            Text="当前状态" />
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <Ellipse
+                                x:Name="SidebarStatusDot"
+                                Width="7"
+                                Height="7"
+                                VerticalAlignment="Center"
+                                Fill="{ThemeResource IdleBrush}" />
+                            <TextBlock
+                                x:Name="SidebarStatusText"
+                                FontSize="13"
+                                FontWeight="SemiBold"
+                                Text="空闲" />
+                        </StackPanel>
+                        <TextBlock
+                            x:Name="SidebarStatusDetail"
+                            Margin="0,2,0,0"
+                            Style="{StaticResource CaptionTextStyle}"
+                            Text="选择一种方式开始聆听。" />
+                    </StackPanel>
+                </Border>
+            </NavigationView.PaneFooter>
+
+            <Frame
+                x:Name="ContentFrame"
+                Background="Transparent"
+                IsNavigationStackEnabled="False" />
+        </NavigationView>
+    </Grid>
+</Window>

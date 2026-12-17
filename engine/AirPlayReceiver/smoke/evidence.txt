@@ -1,0 +1,189 @@
+=== AirPlay wireless receiver smoke test (xenos1337/AirPlayServer AirPlayCore v1.4.0) ===
+time (local): 2026-12-17 01:52:26 +08:00
+OS: Microsoft Windows 10.0.26300 (X64)
+.NET: .NET 10.0.11; process x64=True; logical CPUs=16
+process id: 42192
+runtime dir: D:\coding\iPhoneAudio\new\engine\AirPlayReceiver\runtime
+evidence: D:\coding\iPhoneAudio\new\engine\AirPlayReceiver\smoke\evidence.txt
+mode: idleSeconds=3, rename=True, secondStartStop=True, visibleHost=False
+
+-- 1. runtime files --
+  AirPlayCore.dll     102400 bytes  sha256 85cf64e98a2303bdb031438775d9f353a278ea30af3f28191df1327b7cbe561a
+  airplay2dll.dll     440320 bytes  sha256 6d1e821c69c55277e1441bc4678b77e77e747da54be7732a559df919dfff3639
+  dnssd.dll            51200 bytes  sha256 577e63a2b3fc6bafea834b40a830753653edc61bdd03a6818ef25f9956f3ed83
+  SDL2.dll           1599488 bytes  sha256 32ef4501d8c81b7f34e700da215f14ec52d61d11c7c18756d9c38d6e4f24ec1a
+  avcodec-62.dll     1845248 bytes  sha256 447d9ed7cf6d8e83f533eafff5c34cc6f787af87e05287d63bcac8168e89d97f
+  avutil-60.dll      1008640 bytes  sha256 961001274b82ad2949e408782f3fcddae2aa079344ae11d60db28a5b3df70401
+  [PASS] all 6 required runtime DLLs are present
+  SetDllDirectory(runtime) -> True (Win32 error 0)
+  [PASS] runtime directory registered for native dependency resolution
+
+-- 2. Bonjour state before start --
+  sc.exe query "Bonjour Service": exit=0, parsed state=STOPPED ("STATE              : 1  STOPPED")
+  DNS-SD IPC listeners on TCP 5354: pid 44332 @ 127.0.0.1:5354
+  NOTE: the native receiver only needs a DNS-SD responder on 127.0.0.1:5354. Normally that is Apple's
+        "Bonjour Service" (mDNSResponder.exe). In a non-elevated test session where the service
+        cannot be started, Apple's mDNSResponder.exe run manually in -server debug mode is equivalent.
+  [PASS] a DNS-SD IPC responder is reachable on TCP 5354 (Bonjour service or test daemon)
+
+-- 3. top-level host window --
+  host hwnd=0x310C80, class='PhoneAudioBridge.AirPlay.Smoke.Host', rect=(-32000,-32000)-(-31936,-31936), IsWindowVisible=False
+  [PASS] host window is hidden (no WS_VISIBLE), placed offscreen at -32000,-32000
+
+-- 4. engine Initialize / Start --
+
+-- 3b. receiver-name validation (mirrors native CFgUtf8Utils::IsReceiverNameValid) --
+  [PASS] configured receiver name 'iPhone Audio Bridge' passes validation
+  [PASS] CJK, >50-byte, control-character, blank and empty names are rejected (native would silently fall back to 'AirPlay Receiver')
+  [PASS] SetReceiverName("声桥") throws ArgumentException instead of silently advertising 'AirPlay Receiver'
+[event] StateChanged: Stopped (serverError=None) - Apple's "Bonjour Service" is stopped. Starting it requires administrator rights; the receiver cannot advertise itself until it runs.
+  Initialize OK. BonjourStatus=Stopped, BonjourError=0, LastError='Apple's "Bonjour Service" is stopped. Starting it requires administrator rights; the receiver cannot advertise itself until it runs.'
+  receiver name 'iPhone Audio Bridge' accepted by the wrapper's native-equivalent validation.
+  options: name='iPhone Audio Bridge', volume=60, PIN=false, advertised=1920x1080 (custom, no monitor matching), quality=Balanced, cleanFeed=0 (screenCast=0)
+[event] StateChanged: Starting (serverError=None)
+  Start() -> True after 144 ms
+  [PASS] AirPlayCore ap_start() accepted the hidden host window
+[event] StateChanged: Running (serverError=None)
+  [PASS] receiver reached Running in 467 ms (limit 15000 ms)
+  first Running snapshot: state=Running, serverState=1, serverError=None, renderer='direct3d11', video=0x0, targetFps=60, audioStreamRate=0, audioDeviceRate=0, connected=False, remoteControl=False
+  [PASS] ap_get_stats().ServerState == 1 (AP_SERVER_RUNNING)
+  [PASS] ap_get_stats().ServerError == None
+  [PASS] hidden SDL/D3D renderer initialized: 'direct3d11'
+  [PASS] wrapper State == Running
+
+-- 5. window visibility while Running --
+  top   hwnd=0x310C80, visible=False, class='PhoneAudioBridge.AirPlay.Smoke.Host', title='AirPlaySmoke-HiddenHost', rect=(-32000,-32000)-(-31936,-31936)
+  child hwnd=0x460B38, visible=False, class='AirPlayCoreVideo', title='', rect=(-32000,-32000)-(-31999,-31999)
+  top   hwnd=0x40B13DE, visible=False, class='IME', title='Default IME', rect=(0,0)-(0,0)
+  top   hwnd=0x480D74, visible=False, class='IME', title='Default IME', rect=(0,0)-(0,0)
+  [PASS] AirPlayCore created its native video child (ViewHandle=0x460B38)
+  ViewHandle=0x460B38, IsWindowVisible=False
+  [PASS] native SDL/D3D video child is not visible
+  [PASS] host window is still hidden after ap_start
+  [PASS] no visible non-console window is owned by the receiver process (found 0)
+
+-- 6. listening TCP ports while Running --
+  TCP    0.0.0.0:5001           0.0.0.0:0              LISTENING       42192
+  TCP    0.0.0.0:7001           0.0.0.0:0              LISTENING       42192
+  TCP    127.0.0.1:50076        127.0.0.1:5354         ESTABLISHED     42192
+  TCP    127.0.0.1:50077        127.0.0.1:5354         ESTABLISHED     42192
+  TCP LISTENING: [5001, 7001]; UDP bound: []
+  [PASS] TCP 5001 is listening (RAOP / AirPlay audio)
+  [PASS] TCP 7001 is listening (AirPlay mirroring / control)
+  [PASS] the receiver itself binds no UDP port (mDNS is handled by Bonjour)
+
+-- 7. mDNS advertisement (raw multicast browse) --
+  probe: send interfaces: vEthernet (Default Switch)=172.23.192.1, 以太网 3=192.168.10.137, VMware Network Adapter VMnet1=192.168.44.2, VMware Network Adapter VMnet8=192.168.206.1
+  probe: sent 2 PTR question(s) per interface
+  probe: received 333 bytes from 172.23.192.1:5353 (5 records)
+  probe: received 268 bytes from 172.23.192.1:5353 (5 records)
+  probe: received 333 bytes from 192.168.10.137:5353 (5 records)
+  probe: received 268 bytes from 192.168.10.137:5353 (5 records)
+  probe: received 333 bytes from 192.168.44.2:5353 (5 records)
+  probe: received 268 bytes from 192.168.44.2:5353 (5 records)
+  probe: received 333 bytes from 192.168.206.1:5353 (5 records)
+  probe: received 268 bytes from 192.168.206.1:5353 (5 records)
+  probe: re-sent questions
+  probe: received 333 bytes from 172.23.192.1:5353 (5 records)
+  probe: received 268 bytes from 172.23.192.1:5353 (5 records)
+  probe: received 333 bytes from 192.168.10.137:5353 (5 records)
+  probe: received 268 bytes from 192.168.10.137:5353 (5 records)
+  probe: received 333 bytes from 192.168.44.2:5353 (5 records)
+  probe: received 268 bytes from 192.168.44.2:5353 (5 records)
+  probe: received 333 bytes from 192.168.206.1:5353 (5 records)
+  probe: received 268 bytes from 192.168.206.1:5353 (5 records)
+  live PTR records for the two service types: 2
+  [additional] 4E1AAA0BFF63@iPhone Audio Bridge._raop._tcp.local TXT ttl=10 txtvers=1 | ch=2 | cn=0,1,3 | et=0,3,5 | sv=false | da=true | sr=44100 | ss=16 | pw=false | vn=3 | tp=TCP,UDP | md=0,1,2 | vs=845.5.1 | sm=false | ek=1 | sf=0x4 | ft=0x5A7FFEE6,0x0 | am=AppleTV14,1
+  [additional] 4E1AAA0BFF63@iPhone Audio Bridge._raop._tcp.local SRV ttl=10 priority=0 weight=0 port=5001 target=watyfges-PC.local
+  [additional] iPhone Audio Bridge._airplay._tcp.local TXT ttl=10 srcvers=845.5.1 | deviceid=4e:1a:aa:0b:ff:63 | features=0x5A7FFEE6,0x0 | model=AppleTV14,1 | flags=0x4 | pw=false | vv=2
+  [additional] iPhone Audio Bridge._airplay._tcp.local SRV ttl=10 priority=0 weight=0 port=7001 target=watyfges-PC.local
+  [additional] watyfges-PC.local A ttl=10 172.23.192.1
+  [additional] watyfges-PC.local A ttl=10 192.168.10.137
+  [additional] watyfges-PC.local A ttl=10 192.168.44.2
+  [additional] watyfges-PC.local A ttl=10 192.168.206.1
+  [answer] _airplay._tcp.local PTR ttl=10 iPhone Audio Bridge._airplay._tcp.local
+  [answer] _raop._tcp.local PTR ttl=10 4E1AAA0BFF63@iPhone Audio Bridge._raop._tcp.local
+  [PASS] mDNS advertises _raop._tcp.local instance for 'iPhone Audio Bridge'
+  [PASS] mDNS advertises _airplay._tcp.local instance for 'iPhone Audio Bridge'
+  RAOP instance: 4E1AAA0BFF63@iPhone Audio Bridge._raop._tcp.local
+  RAOP SRV: priority=0 weight=0 port=5001 target=watyfges-PC.local -> port matches TCP 5001: True
+  RAOP TXT: txtvers=1 | ch=2 | cn=0,1,3 | et=0,3,5 | sv=false | da=true | sr=44100 | ss=16 | pw=false | vn=3 | tp=TCP,UDP | md=0,1,2 | vs=845.5.1 | sm=false | ek=1 | sf=0x4 | ft=0x5A7FFEE6,0x0 | am=AppleTV14,1
+  RAOP instance name prefix (12-hex hardware address) = '4E1AAA0BFF63' -> valid: True
+  AirPlay SRV: priority=0 weight=0 port=7001 target=watyfges-PC.local -> port matches TCP 7001: True
+  AirPlay TXT: srcvers=845.5.1 | deviceid=4e:1a:aa:0b:ff:63 | features=0x5A7FFEE6,0x0 | model=AppleTV14,1 | flags=0x4 | pw=false | vv=2
+  [PASS] RAOP SRV record points at the listening TCP 5001 port
+  [PASS] AirPlay SRV record points at the listening TCP 7001 port
+  [PASS] RAOP TXT record carries receiver capabilities (am=, vs=, tp=)
+  [PASS] AirPlay TXT record carries deviceid=, features=, srcvers=
+  [PASS] RAOP instance is '<12-hex hardware address>@<receiver name>' as iOS expects
+
+-- 8. volume / mute API while Running --
+[event] VolumeChanged: volume=35, muted=False
+  [PASS] SetVolume(35) accepted while running, state unchanged
+[event] VolumeChanged: volume=35, muted=True
+  [PASS] SetMuted(true) accepted while running, state unchanged
+[event] VolumeChanged: volume=35, muted=False
+[event] VolumeChanged: volume=60, muted=False
+  [PASS] unmute restored volume 60, state unchanged
+  (ap_set_config applies localVolume live; with no sender connected there is no audio to hear, so this proves the API path, not audible gain.)
+
+-- 9. idle resource sample --
+  3.031 s idle window: working set 91.1 MB (peak 91.1 MB), private bytes 55.2 MB, threads 38, handles 507
+  CPU time 16 ms over 3031 ms wall => 0.52% of one logical core (0.03% of all 16 cores)
+  stats during idle: renderer='direct3d11', audioStreamRate=0, audioDeviceRate=0, connected=False
+  (With no iPhone on the network there is no audio stream, so the SDL audio device is not opened; see INTEGRATION.md for what remains unverified.)
+
+-- 10. live receiver-name change --
+  SetReceiverName('iPhone Audio Bridge 2') called; native debounces 1000 ms, restarts registration only while idle
+[event] StateChanged: Starting (serverError=None)
+[event] StateChanged: Running (serverError=None)
+  [additional] 4E1AAA0BFF63@iPhone Audio Bridge 2._raop._tcp.local SRV ttl=10 priority=0 weight=0 port=5001 target=watyfges-PC.local
+  [additional] iPhone Audio Bridge 2._airplay._tcp.local SRV ttl=10 priority=0 weight=0 port=7001 target=watyfges-PC.local
+  rename result after 3648 ms: advertisedNew=True, observedStartingState=True, state=Running, currentName='iPhone Audio Bridge 2'
+  [PASS] receiver re-advertised itself as 'iPhone Audio Bridge 2' after live SetReceiverName()
+  [PASS] receiver returned to Running after the rename restart
+  TCP LISTENING ports after rename: [5001, 7001]
+  [PASS] TCP 5001/7001 are listening again after the rename restart
+
+-- 11. Stop() and cleanup verification --
+  last Running snapshot: state=Running, serverState=1, serverError=None, renderer='direct3d11', video=0x0, targetFps=60, audioStreamRate=0, audioDeviceRate=0, connected=False, remoteControl=False
+[event] StateChanged: Stopped (serverError=None)
+  Stop() returned after 427 ms; state=Stopped, serverError=None
+  [PASS] wrapper State == Stopped after Stop()
+  [PASS] Stop() completed in 427 ms (limit 5000 ms)
+  sockets owned by the process after Stop: (none)
+  [PASS] TCP 5001/7001 are no longer listening after Stop()
+  [PASS] no TCP listeners remain on the receiver process after Stop()
+  after Stop: live PTR replies mentioning 'iPhone Audio Bridge*': 0
+  [PASS] receiver's mDNS PTR records have been withdrawn after Stop()
+
+-- 12. second Start/Stop cycle (engine reuse) --
+[event] StateChanged: Starting (serverError=None)
+  [PASS] second Start() accepted after Stop()
+[event] StateChanged: Running (serverError=None)
+  [PASS] second Start() reached Running in 407 ms
+  [PASS] second cycle: serverState == 1
+  TCP LISTENING after second Start: [5001, 7001]
+  [PASS] TCP 5001/7001 listening again after second Start()
+  PTR records found after second Start: 2
+    [answer] _raop._tcp.local PTR ttl=10 4E1AAA0BFF63@iPhone Audio Bridge 2._raop._tcp.local
+    [answer] _airplay._tcp.local PTR ttl=10 iPhone Audio Bridge 2._airplay._tcp.local
+  [PASS] both services are advertised again after second Start()
+  [PASS] renamed instance 'iPhone Audio Bridge 2' is advertised again after second Start()
+[event] StateChanged: Stopped (serverError=None)
+  second Stop() took 442 ms; state=Stopped
+  [PASS] state == Stopped after second Stop()
+  [PASS] second Stop() completed in 442 ms (limit 5000 ms)
+
+-- 13. final process resources --
+  after two cycles: working set 81.8 MB (peak 96.9 MB), private bytes 96.9 MB, CPU time 1.0 s, threads 14, handles 414
+
+-- 14. Dispose --
+  AirPlayEngine.Dispose() completed; host window will now be destroyed.
+  [PASS] Dispose() completed without throwing
+
+LIMITATIONS OF THIS TEST: No iPhone/iPad/Mac was available, so no real AirPlay session, audio decode/playback,
+track metadata, cover art, PIN flow, or mirroring-audio path was exercised. Only the receiver-side startup,
+advertisement, listening sockets, lifecycle, configuration and invisibility were verified.
+
+RESULT: 47 check(s) passed, 0 check(s) failed

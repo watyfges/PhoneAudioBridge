@@ -1,0 +1,126 @@
+PhoneAudioBridge wired USB iPhone audio backend - smoke evidence
+===================================================================
+generated_utc=2026-12-17T04:56:24Z
+machine=WATYFGES-PC  os=Microsoft Windows NT 10.0.26300.0  arch=AMD64
+powershell=5.1.26100.10068  framework=.NET Framework 4.8.10009.0
+engine_dll=D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime\WiredAudioEngine.dll
+source_revision=641c55bc5a90fbe3d0e895b2188ec8e2823bde42  version=1.8.6-pre2+phoneaudiobridge.1  native_api=18
+runtime_file=WiredAudioEngine.dll bytes=1452544 sha256=e83fc939fb7873c6cf928660e3829fd6778ceb49daad539162c84c7469b715be
+runtime_file=libusb-1.0.dll bytes=158720 sha256=5072054cb3002ae071f382ad5c2c2b0092d9451c537d0c13444c2b6f968f7251
+runtime_file=iPhoneMirror.UsbConfigurationSwitch.exe bytes=515584 sha256=239addf32a4431fccc62368cdd560c43a6f02bb047686bb1e5aad2816e2dbbcb
+Re-run: powershell -NoProfile -ExecutionPolicy Bypass -File smoke\run-smoke.ps1 -Dotnet <path-to-dotnet.exe>
+SAFETY: WiredSmoke never calls Start() when a device is attached. WiredLiveProbe only enumerates + runs the documented read-only exact-serial libusb0 probe (no im_start_capture*, no USB configuration change, no driver change).
+NOT PROVEN HERE: real QuickTime capture, QuickTime handshake, PCM from an iPhone, USB configuration restore on teardown. Those need the app real-device test.
+BACKEND FIX 2026-12-17: on a libusb0-filtered Apple stack the preflight now orders libusb1 -> libusb0 -> usbdk (upstream: libusb1 -> usbdk -> libusb0), rejects non-libusb0 candidates that would need to switch a normal-config device to QuickTime on that stack, and only tries UsbDk when UsbDkHelper.dll exists. See smoke\evidence-backend-fix.txt.
+
+===== 1. C# harness: WiredSmoke.exe =====
+command: "D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\WiredSmoke\bin\Release\net10.0-windows\win-x64\WiredSmoke.exe" --runtime "D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime" --log "D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\evidence\WiredSmoke-native.log"
+exit_code=0
+PhoneAudioBridge wired USB audio - no-phone smoke harness
+utc=2026-12-17T04:56:24.7981802Z
+os=Microsoft Windows 10.0.26300
+process_arch=X64 framework=.NET 10.0.11
+runtime_dir=D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime
+runtime_manifest=D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime\manifest.json
+       manifest: schema=1 sourceRevision=641c55bc5a90fbe3d0e895b2188ec8e2823bde42
+       WiredAudioEngine.dll: bytes=1452544 sha256=e83fc939fb7873c6cf928660e3829fd6778ceb49daad539162c84c7469b715be size_match=True hash_match=True
+       libusb-1.0.dll: bytes=158720 sha256=5072054cb3002ae071f382ad5c2c2b0092d9451c537d0c13444c2b6f968f7251 size_match=True hash_match=True
+       iPhoneMirror.UsbConfigurationSwitch.exe: bytes=515584 sha256=239addf32a4431fccc62368cdd560c43a6f02bb047686bb1e5aad2816e2dbbcb size_match=True hash_match=True
+[PASS] runtime manifest verified (3 files, SHA256 + size)
+       WiredAudioEngine.im_api_version() = 18
+[PASS] WiredAudioEngine.dll loaded; native API version is 18
+       native_log=D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\evidence\WiredSmoke-native.log
+[PASS] Initialize() succeeded (managed/native struct ABI validated, Winsock + logger ready)
+       apple_mobile_device_service: installed=True running=True
+       usbmux: standard=True capture=False
+       physical_apple_usb_devices=1
+       libusb: runtime_available=True usbdk_available=False usbdk_known=False apple_devices=0 apple_devices_known=False version=1.0.29.11953
+       diagnostic=Apple 配对通道可用；连接 iPhone 后将检测直接 QuickTime USB 后端。 libusb 1.0.29.11953 已加载，UsbDk 后端尚未探测（开始投屏时才会访问 USB 后端）。 libusb0 运行库文件存在；设备枚举将在开始投屏时进行。
+[PASS] GetEnvironment() returned a readable driver/environment snapshot
+       driver_state=Installed
+       driver: runtime_dll=True kernel_file=True service_registered=True filter_bound=True apple_device_present=True libusb_sees_apple=False existing_runtime_version=1.4.0.0
+       driver: bound_apple_parents=[USB\VID_05AC&PID_12A8\00008150001878E81161401C] can_install_now=False
+       driver summary: libusb0 filter is installed on the Apple USB parent. Replug the iPhone if capture still fails.
+[PASS] GetDriverStatus() classified the machine as Installed (read-only; no elevation)
+       device_count=1
+       device: udid=00008150-001878e81161401c name=watyfges的 iPhone product=iPhone18,3 os=27.3 conn=USB state=Ready usb=True
+[PASS] EnumerateDevices() returned 1 device(s)
+[SKIP] Start/negative tests skipped because a physical device is attached; the smoke never starts a capture on a real phone
+       Stop() on idle/no-session -> code=0 description=Stopped. native=<none>
+[PASS] Stop() on an idle engine returned OK (code 0)
+[PASS] Volume property stores 0.35
+[PASS] Muted property sets true (native im_set_audio_enabled(0) accepted)
+[PASS] Muted property sets false (native im_set_audio_enabled(1) accepted)
+[PASS] Volume=NaN rejected by the wrapper
+[PASS] LogMessage() wrote through to the native log
+[PASS] Dispose() completed (stop + im_shutdown) without throwing
+SUMMARY passed=13 failed=0 skipped=1
+RESULT PASS
+
+===== 2. Synthetic PCM -> WASAPI: WiredAudioSmoke.exe =====
+command: "D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\bin\WiredAudioSmoke.exe"
+exit_code=0
+wired-audio-smoke: synthetic 48 kHz / stereo / S16 PCM -> default WASAPI render endpoint
+wired-audio-smoke: tone=440 Hz amplitude=0.08 volume=0.50 frames=72000
+wired-audio-smoke: pid=47668
+wired-audio-smoke: startup active=yes wait_ms=436.2 startup_dropped_frames=0
+wired-audio-smoke: sent_frames=72000 feed_ms=1873.1
+wired-audio-smoke: stats active=no rendered_frames=72000 queued_frames=0 dropped_frames=0 underruns=5
+wired-audio-smoke: RESULT PASS (all 72000 synthetic frames reached the default WASAPI endpoint)
+
+===== 3. Backend-order regression: WiredBackendSelectionTests.exe (pure; no USB/phone access) =====
+command: "D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\bin\WiredBackendSelectionTests.exe"
+exit_code=0
+WiredBackendSelectionTests — pure backend-order regression test (no USB/phone access)
+[PASS] unsafe/libusb0-filtered stack, use_usbdk=false, no active backend -> libusb1,libusb0,usbdk
+[PASS] REGRESSION CASE: libusb0 precedes UsbDk on a libusb0-filtered stack
+[PASS] unsafe stack, use_usbdk=true -> usbdk,libusb0,libusb1
+[PASS] unsafe stack, active=UsbDk (dedupe, libusb0 still before UsbDk) -> libusb1,libusb0,usbdk
+[PASS] unsafe stack, active=libusb1 -> libusb1,libusb0,usbdk
+[PASS] safe stack, use_usbdk=false, no active backend -> libusb0,libusb1,usbdk
+[PASS] safe stack, use_usbdk=true, no active backend -> libusb0,usbdk,libusb1
+[PASS] safe stack, active=UsbDk (continue on live backend) -> usbdk,libusb0,libusb1
+[PASS] safe stack, active=libusb0 -> libusb0,libusb1,usbdk
+[PASS] skip activation: unsafe + UsbDk + normal config (no QT descriptor) = true
+[PASS] skip activation: unsafe + libusb1 + normal config = true
+[PASS] allow: unsafe + UsbDk + already QuickTime config = false
+[PASS] allow: unsafe + libusb0 + normal config (owner of the filter interface) = false
+[PASS] allow: safe stack + UsbDk + normal config (upstream behavior) = false
+SUMMARY checks=14 failed=0
+RESULT PASS
+
+===== 4. Read-only live probe: WiredLiveProbe.exe (no capture start, no USB configuration change) =====
+command: "D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\bin\WiredLiveProbe.exe" "D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime\WiredAudioEngine.dll"
+exit_code=0   (0=attached device reachable via libusb0 read-only probe; 2=device present but probe false; 3=no device)
+WiredLiveProbe — READ-ONLY live probe (im_start_capture* is NOT called; no USB configuration change)
+dll=D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime\WiredAudioEngine.dll
+usbdk_helper_file_present=true (informational: unrelated UsbDk software; not used by this backend fix)
+im_api_version=18 (expected 18)
+im_initialize=0
+im_get_environment=0
+environment: amds_installed=1 amds_running=1 usbmux_standard=1 usbmux_capture=0 physical_apple_usb_devices=1
+environment: libusb_runtime_available=1 usbdk_backend_available=0 usbdk_backend_known=0 libusb_apple_devices=0 known=0 libusb_version=1.0.29.11953
+environment_diagnostic=Apple 配对通道可用；连接 iPhone 后将检测直接 QuickTime USB 后端。 libusb 1.0.29.11953 已加载，UsbDk 后端尚未探测（开始投屏时才会访问 USB 后端）。 libusb0 运行库文件存在；设备枚举将在开始投屏时进行。
+usbmux_device_count=1
+im_refresh_devices=0 returned=1
+device[0]: udid=00008150-001878e81161401c name=watyfges的 iPhone product=iPhone18,3 os=27.3 connection=USB state=4 usb_connected=1
+device[0]: im_is_libusb0_device_available rc=0 available=1 (READ-ONLY descriptor probe)
+RESULT LIVEPROBE PASS: attached device enumerated and libusb0 can open it (read-only); backend fix select libusb0 before UsbDk on a libusb0-filtered stack
+
+===== 5. Native WASAPI log excerpt (synthetic playback; same WasapiRenderer.cpp as the engine) =====
+2026-12-17 12:56:25.981 [tid=2941386132567761776] [seq=1] [level=INFO] [category=wasapi] [session=0000BA34-000000C78346DCD5] wasapi source rate=48000 channels=2 bits=16 block_align=4 capacity_frames=24000 buffering=low_latency
+2026-12-17 12:56:26.396 [tid=16863961340097964756] [seq=2] [level=INFO] [category=wasapi] [session=0000BA34-000000C78346DCD5] wasapi initialized mode=IAudioClient3 period_frames=96 buffer_frames=210
+2026-12-17 12:56:26.403 [tid=16863961340097964756] [seq=3] [level=INFO] [category=wasapi] [session=0000BA34-000000C78346DCD5] wasapi playback_started queue_frames=2862 buffered_before_start=3072 startup_frames=3072 high_water_frames=4096 packet_max=1024
+2026-12-17 12:56:27.895 [tid=16863961340097964756] [seq=4] [level=INFO] [category=wasapi] [session=0000BA34-000000C78346DCD5] wasapi underrun n=1 requested=96 copied=60 queue=0
+2026-12-17 12:56:27.897 [tid=16863961340097964756] [seq=5] [level=INFO] [category=wasapi] [session=0000BA34-000000C78346DCD5] wasapi underrun n=2 requested=96 copied=0 queue=0
+2026-12-17 12:56:27.899 [tid=16863961340097964756] [seq=6] [level=INFO] [category=wasapi] [session=0000BA34-000000C78346DCD5] wasapi underrun n=3 requested=96 copied=0 queue=0
+2026-12-17 12:56:28.150 [tid=16863961340097964756] [seq=7] [level=WARN] [category=wasapi] [session=0000BA34-000000C78346DCD5] wasapi stopped rendered_frames=72000 dropped_frames=0 underruns=5
+
+===== Overall =====
+overall=PASS  WiredSmoke_exit=0  WiredAudioSmoke_exit=0  WiredBackendSelectionTests_exit=0  WiredLiveProbe_exit=0
+Proven: runtime manifest SHA256; DLL load/init/ABI; environment + driver readiness; device enumeration;
+negative Start path and 0-packet clean failure when no phone is attached; idle Stop; volume/mute; log bridge;
+72,000-frame 48 kHz/stereo/S16 synthetic PCM tone rendered to the default WASAPI endpoint with 0 dropped frames;
+the libusb0-before-UsbDk ordering regression (14 pure checks); and, when a phone is attached, that the device is enumerated
+and can be opened by libusb0 through the read-only exact-serial probe.
+NOT proven here: real QuickTime USB capture, iOS pairing/handshake, PCM data from an iPhone, driver binding install (preview only).

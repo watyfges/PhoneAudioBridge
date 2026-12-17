@@ -1,0 +1,11 @@
+* text=auto
+
+# Binary payloads must never be line-ending converted.
+*.dll binary
+*.exe binary
+*.lib binary
+*.sys binary
+*.ico binary
+*.png binary
+*.zip binary
+*.tar.bz2 binary

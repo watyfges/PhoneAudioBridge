@@ -1,0 +1,147 @@
+PhoneAudioBridge wired audio backend - real-device fix evidence (2026-12-17)
+============================================================================
+Device: iPhone18,3, iOS 27.3, UDID 00008150-001878e81161401c, attached via USB.
+        parent USB\VID_05AC&PID_12A8\00008150001878E81161401C: UpperFilters=libusb0 LowerFilters=AppleLowerFilter Service=usbccgp
+Host:   Windows 11 build 26300 x64. UsbDk INSTALLED BY UNRELATED SOFTWARE (C:\Windows\System32\UsbDkHelper.dll; service UsbDk Running/Manual; UsbDk.sys) - not installed/modified by PhoneAudioBridge.
+Runtime tested:
+  WiredAudioEngine.dll                    1,452,544 B  sha256 e83fc939fb7873c6cf928660e3829fd6778ceb49daad539162c84c7469b715be
+  libusb-1.0.dll                            158,720 B  sha256 5072054cb3002ae071f382ad5c2c2b0092d9451c537d0c13444c2b6f968f7251
+  iPhoneMirror.UsbConfigurationSwitch.exe   515,584 B  sha256 239addf32a4431fccc62368cdd560c43a6f02bb047686bb1e5aad2816e2dbbcb
+
+SAFETY: no driver, service or filter binding was changed; UsbDk was not stopped/altered; no capture left running; each live test called im_stop_capture and the helper restore (exit_code=0), returning the phone to normal Apple config (MI_00/01/02). App was closed during the agent tests.
+
+ROOT CAUSE 1 - UsbDk selected ahead of libusb0 on the libusb0-filtered stack (-2101)
+  The parent is Unsafe per inspect_apple_usb_filter_stack (UpperFilters=libusb0 + LowerFilters=AppleLowerFilter/AppleKmdfFilter).
+  Because unrelated software installed UsbDkHelper.dll, QtUsbContext(true) enumerates the normal-config Apple parent (quicktime_descriptor=false).
+  Upstream's unsafe order was libusb1 -> UsbDk -> [active] -> libusb0: libusb1 target_not_found, then UsbDk won the preflight; after the QuickTime
+  PnP transition the worker could not find the device ('Apple USB device not found by serial or physical port', -2101) and there is no worker-level retry.
+FIX 1 (source native/, diff native/audio-only.patch):
+  - new Capture/UsbBackendSelection.h: pure plan_usb_backend_order(): on a libusb0-filtered/unsafe stack order = libusb1, libusb0, usbdk (safe stacks keep upstream order; active dedupe kept)
+  - CaptureSession::start(): uses the pure plan and logs the complete order + safety diagnostic; skips UsbDk unless transport::usbdk_available() (UsbDkHelper.dll exists)
+  - backend_needs_quicktime_activation_skip(): on the libusb0-filtered stack a non-libusb0 candidate still in NORMAL config is rejected so libusb0 owns activation
+  - Transport/QtUsbTransport.h/.cpp: expose usbdk_available() (wraps upstream helper check)
+  - smoke/native/backend_selection_test.cpp -> WiredBackendSelectionTests.exe (14 checks, pure, no USB access)
+ROOT CAUSE 2 - missing libusb0 configuration helper (-2102)
+  The fork omitted upstream src/Core/tools. LibUsb0Transport resolves <dir of WiredAudioEngine.dll>\iPhoneMirror.UsbConfigurationSwitch.exe
+  and runs activate|restore <serial> <expected_qt_config> <topology> (+ reconnect <...> <deadline>). Missing -> 'USB configuration helper is missing'.
+FIX 2:
+  - copied upstream (commit 641c55bc, UNCHANGED) src/Core/tools/{UsbConfigurationSwitch.cpp, UsbDeviceReconnect.cpp, UsbDeviceReconnect.h}
+  - native/CMakeLists.txt: upstream helper target added (exact name; static CRT; cfgmgr32/setupapi/advapi32/libusb0-dynamic.lib)
+  - runtime/iPhoneMirror.UsbConfigurationSwitch.exe staged next to the DLL; runtime/manifest.json + native/build.ps1 + Update-RuntimeManifest.ps1 updated
+  - helper imports only CFGMGR32/SETUPAPI/ADVAPI32/libusb0.dll/KERNEL32 (no VC redist); libusb0.dll comes from System32
+
+1. Backend-order regression test (pure; no USB access)
+   command: smoke\bin\WiredBackendSelectionTests.exe
+   exit_code=0 (see smoke/evidence.txt section 3 for the full 14-line PASS transcript; includes 'libusb0 precedes UsbDk on a libusb0-filtered stack')
+
+2. Read-only live probe (no im_start_capture*, no USB config change)
+   command: smoke\bin\WiredLiveProbe.exe runtime\WiredAudioEngine.dll
+   result: usbmux_device_count=1; usbdk_helper_file_present=true;
+           device[0] udid=00008150-001878e81161401c product=iPhone18,3 os=27.3 connection=USB state=4 usb_connected=1;
+           im_is_libusb0_device_available rc=0 available=1; RESULT LIVEPROBE PASS
+
+3. Live activation/capture attempt #1 (WiredLiveCaptureTest.exe; opt-in; app closed)
+   ------------------------------------------------------------------
+WiredLiveCaptureTest — OPT-IN real-device end-to-end capture test (USB configuration is switched to QuickTime and restored on Stop)
+dll=D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime\WiredAudioEngine.dll
+native_log=D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\evidence\live-capture-native.log
+im_api_version=18
+device[0]: udid=00008150-001878e81161401c name=watyfges的 iPhone product=iPhone18,3 os=27.3 state=4 usb=1
+selected_udid=00008150-001878e81161401c
+im_start_capture_with_options=0 elapsed_ms=94 native_error=
+status state=ActivatingUsb(1) audio_packets=0 rate=0 channels=0 failure_kind=0 failure_stage=0 error_code=0 message=正在激活 QuickTime USB 配置
+status state=WaitingForDevice(2) audio_packets=0 rate=0 channels=0 failure_kind=0 failure_stage=0 error_code=0 message=等待 Apple 设备以 QuickTime 配置重新连接
+status state=Handshaking(3) audio_packets=0 rate=0 channels=0 failure_kind=0 failure_stage=0 error_code=0 message=已连接 QuickTime 端点，等待 PING
+stopping capture (this performs the USB configuration restore)...
+im_stop_capture=0 native_error=
+final_status state=Stopped(6) audio_packets=0 failure_kind=0 failure_stage=0 error_code=0 message=投屏已停止
+SUMMARY start_ok=true reached_streaming=false saw_audio=false max_audio_packets=0 sample_rate=0 channels=0 stop_result=0 final_state=Stopped
+RESULT LIVE CAPTURE NO_AUDIO: session started but no audio packets arrived before timeout
+
+4. Live activation/capture attempt #2 (retry; app closed)
+   ------------------------------------------------------------------
+WiredLiveCaptureTest — OPT-IN real-device end-to-end capture test (USB configuration is switched to QuickTime and restored on Stop)
+dll=D:\coding\iPhoneAudio\new\engine\WiredCapture\runtime\WiredAudioEngine.dll
+native_log=D:\coding\iPhoneAudio\new\engine\WiredCapture\smoke\evidence\live-capture-native-retry.log
+im_api_version=18
+device[0]: udid=00008150-001878e81161401c name=watyfges的 iPhone product=iPhone18,3 os=27.3 state=4 usb=1
+selected_udid=00008150-001878e81161401c
+im_start_capture_with_options=0 elapsed_ms=78 native_error=
+status state=ActivatingUsb(1) audio_packets=0 rate=0 channels=0 failure_kind=0 failure_stage=0 error_code=0 message=正在激活 QuickTime USB 配置
+status state=WaitingForDevice(2) audio_packets=0 rate=0 channels=0 failure_kind=0 failure_stage=0 error_code=0 message=等待 Apple 设备以 QuickTime 配置重新连接
+status state=Handshaking(3) audio_packets=0 rate=0 channels=0 failure_kind=0 failure_stage=0 error_code=0 message=已连接 QuickTime 端点，等待 PING
+status state=Error(7) audio_packets=0 rate=0 channels=0 failure_kind=3 failure_stage=5 error_code=-116 message=采集失败：QuickTime bulk write: libusb0 error -116
+capture_error message=采集失败：QuickTime bulk write: libusb0 error -116
+stopping capture (this performs the USB configuration restore)...
+im_stop_capture=0 native_error=
+final_status state=Error(7) audio_packets=0 failure_kind=3 failure_stage=5 error_code=-116 message=采集失败：QuickTime bulk write: libusb0 error -116
+SUMMARY start_ok=true reached_streaming=false saw_audio=false max_audio_packets=0 sample_rate=0 channels=0 stop_result=0 final_state=Error
+RESULT LIVE CAPTURE NO_AUDIO: session started but no audio packets arrived before timeout
+
+5. Native log excerpts - attempt #1 (key lines)
+   ------------------------------------------------------------------
+2026-12-17 12:47:18.847 [tid=6489990345562734785] [seq=7] [level=INFO] [category=usb] [session=00008E40-000000C762A54AF5] usb_backend_order safety=unsafe safety_diagnostic="legacy libusb0 is stacked with AppleLowerFilter/AppleKmdfFilter" preferred=libusb1_then_libusb0_then_usbdk active_backend=none order=libusb1,libusb0,usbdk
+2026-12-17 12:47:18.847 [tid=6489990345562734785] [seq=8] [level=INFO] [category=usb] [session=00008E40-000000C762A54AF5] usb_backend_attempt backend=libusb1 begin
+2026-12-17 12:47:18.925 [tid=6489990345562734785] [seq=9] [level=INFO] [category=usb] [session=00008E40-000000C762A54AF5] usb_backend_attempt backend=libusb1 target_not_found
+2026-12-17 12:47:18.925 [tid=6489990345562734785] [seq=10] [level=INFO] [category=usb] [session=00008E40-000000C762A54AF5] usb_backend_attempt backend=libusb0 begin
+2026-12-17 12:47:18.931 [tid=6489990345562734785] [seq=11] [level=INFO] [category=usb] [session=00008E40-000000C762A54AF5] usb_backend_attempt backend=libusb0 selected topology=bus-0:00000000:\\.\libusb0-0001--0x05ac-0x12a8 active_configuration=4 quicktime_descriptor=false
+2026-12-17 12:47:18.932 [tid=12990855648174805493] [seq=12] [level=INFO] [category=capture] [session=00008E40-000000C762A54AF5] capture_run begin device_fp=anon-65a395199356240bd53f94f5 backend=libusb0 product_type=iPhone18,3 usb_display_size=1206x2622 display_size_source=model render_fps_limit=0 audio=true volume=0.500 decoder_policy=auto color_policy=0
+2026-12-17 12:47:22.454 [tid=12990855648174805493] [seq=15] [level=INFO] [category=usb] [session=00008E40-000000C762A54AF5] usb_configuration_helper operation=activate exit_code=0
+2026-12-17 12:47:22.454 [tid=12990855648174805493] [seq=17] [level=INFO] [category=usb] [session=00008E40-000000C762A54AF5] usb_reenumeration device_fp=anon-65a395199356240bd53f94f5 backend=libusb0 source=configuration_helper pnp_stable=true configuration_verified=false stop_requested=false
+2026-12-17 12:47:22.464 [tid=12990855648174805493] [seq=18] [level=INFO] [category=libusb0] [session=00008E40-000000C762A54AF5] libusb0_quicktime_open claim=success configuration_initialized=true configuration=5 interface=2 exact_serial=true
+2026-12-17 12:47:24.531 [tid=12990855648174805493] [seq=21] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=9 usb_empty_reads=8 usb_read_max_ms=264.771 usb_reply_max_ms=0.089 packet_batch_max_ms=0.117
+2026-12-17 12:47:26.587 [tid=12990855648174805493] [seq=23] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=259.971 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:28.647 [tid=12990855648174805493] [seq=25] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=264.279 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:30.711 [tid=12990855648174805493] [seq=27] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=265.032 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:32.754 [tid=12990855648174805493] [seq=29] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=258.622 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:34.814 [tid=12990855648174805493] [seq=31] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=265.660 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:36.861 [tid=12990855648174805493] [seq=33] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=264.401 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:38.903 [tid=12990855648174805493] [seq=35] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=258.378 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:40.947 [tid=12990855648174805493] [seq=37] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=260.984 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:43.014 [tid=12990855648174805493] [seq=39] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=265.097 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:45.088 [tid=12990855648174805493] [seq=41] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=264.973 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:47.155 [tid=12990855648174805493] [seq=43] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=267.298 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:47:49.230 [tid=12990855648174805493] [seq=45] [level=INFO] [category=stream] [session=00008E40-000000C762A54AF5] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=265.933 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+
+   attempt #2 (key lines)
+   ------------------------------------------------------------------
+2026-12-17 12:49:32.546 [tid=944002191622982141] [seq=7] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_backend_order safety=unsafe safety_diagnostic="legacy libusb0 is stacked with AppleLowerFilter/AppleKmdfFilter" preferred=libusb1_then_libusb0_then_usbdk active_backend=none order=libusb1,libusb0,usbdk
+2026-12-17 12:49:32.547 [tid=944002191622982141] [seq=8] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_backend_attempt backend=libusb1 begin
+2026-12-17 12:49:32.592 [tid=944002191622982141] [seq=9] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_backend_attempt backend=libusb1 target_not_found
+2026-12-17 12:49:32.592 [tid=944002191622982141] [seq=10] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_backend_attempt backend=libusb0 begin
+2026-12-17 12:49:32.598 [tid=944002191622982141] [seq=11] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_backend_attempt backend=libusb0 selected topology=bus-0:00000000:\\.\libusb0-0001--0x05ac-0x12a8 active_configuration=4 quicktime_descriptor=false
+2026-12-17 12:49:32.599 [tid=3912459406752164837] [seq=12] [level=INFO] [category=capture] [session=0000684C-000000C76A9C9C21] capture_run begin device_fp=anon-9e557cbf75a98665e92cbf12 backend=libusb0 product_type=iPhone18,3 usb_display_size=1206x2622 display_size_source=model render_fps_limit=0 audio=true volume=0.500 decoder_policy=auto color_policy=0
+2026-12-17 12:49:34.575 [tid=3912459406752164837] [seq=15] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_helper operation=activate exit_code=0
+2026-12-17 12:49:34.576 [tid=3912459406752164837] [seq=17] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_reenumeration device_fp=anon-9e557cbf75a98665e92cbf12 backend=libusb0 source=configuration_helper pnp_stable=true configuration_verified=false stop_requested=false
+2026-12-17 12:49:34.584 [tid=3912459406752164837] [seq=18] [level=INFO] [category=libusb0] [session=0000684C-000000C76A9C9C21] libusb0_quicktime_open claim=success configuration_initialized=true configuration=5 interface=2 exact_serial=true
+2026-12-17 12:49:36.614 [tid=3912459406752164837] [seq=21] [level=WARN] [category=usb] [session=0000684C-000000C76A9C9C21] quicktime_handshake recovery_error=QuickTime bulk write: libusb0 error -116 control_kick=true
+2026-12-17 12:49:36.614 [tid=3912459406752164837] [seq=22] [level=INFO] [category=stream] [session=0000684C-000000C76A9C9C21] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=4 usb_empty_reads=4 usb_read_max_ms=259.385 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:49:38.671 [tid=3912459406752164837] [seq=24] [level=INFO] [category=stream] [session=0000684C-000000C76A9C9C21] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=266.717 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:49:40.736 [tid=3912459406752164837] [seq=26] [level=INFO] [category=stream] [session=0000684C-000000C76A9C9C21] stream_activity video_frames=0 audio_packets=0 need_sent=0 reply_received=0 video_age_ms=-1 audio_age_ms=-1 video_silence_ms=0 media_silence_ms=0 usb_reads=8 usb_empty_reads=8 usb_read_max_ms=263.198 usb_reply_max_ms=0.000 packet_batch_max_ms=0.000
+2026-12-17 12:49:42.795 [tid=3912459406752164837] [seq=28] [level=INFO] [category=shutdown] [session=0000684C-000000C76A9C9C21] shutdown_usb device_fp=anon-9e557cbf75a98665e92cbf12 handshake_started=false stop_messages=2
+2026-12-17 12:49:43.304 [tid=3912459406752164837] [seq=31] [level=WARN] [category=shutdown] [session=0000684C-000000C76A9C9C21] shutdown_usb device_fp=anon-9e557cbf75a98665e92cbf12 stop_write_failed index=0 error=QuickTime bulk write: libusb0 error -116
+2026-12-17 12:49:44.330 [tid=3912459406752164837] [seq=32] [level=INFO] [category=shutdown] [session=0000684C-000000C76A9C9C21] shutdown_usb device_fp=anon-9e557cbf75a98665e92cbf12 drain_result=timeout stop_written=0/2 sync_stop=0 releases=0/2 decoded_packets=0 final_hpd0_sent=false
+2026-12-17 12:49:44.401 [tid=3912459406752164837] [seq=35] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore action=close_stream_before_control device_fp=anon-9e557cbf75a98665e92cbf12 lease_acquired=true
+2026-12-17 12:49:44.401 [tid=3912459406752164837] [seq=36] [level=WARN] [category=usb_safety] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 fallback=guarded_exact_pnp diagnostic=legacy libusb0 is stacked with AppleLowerFilter/AppleKmdfFilter
+2026-12-17 12:49:44.426 [tid=3912459406752164837] [seq=37] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 observation=missing usbmux_exact_present=true pnp_normal_stack=false parent_present=true mi00_media_started=false mi01_management_started=true request_sent=false stable_normal=0 stable_quicktime_residual=1
+2026-12-17 12:49:44.672 [tid=3912459406752164837] [seq=38] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 observation=missing usbmux_exact_present=true pnp_normal_stack=false parent_present=true mi00_media_started=false mi01_management_started=true request_sent=false stable_normal=0 stable_quicktime_residual=2
+2026-12-17 12:49:47.610 [tid=3912459406752164837] [seq=39] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 action=disable_requested
+2026-12-17 12:49:49.725 [tid=3912459406752164837] [seq=40] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_helper operation=restore exit_code=0
+2026-12-17 12:49:49.958 [tid=3912459406752164837] [seq=41] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 observation=missing usbmux_exact_present=true pnp_normal_stack=false parent_present=true mi00_media_started=false mi01_management_started=true request_sent=true stable_normal=0 stable_quicktime_residual=15
+2026-12-17 12:49:54.186 [tid=3912459406752164837] [seq=42] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 observation=normal_pending usbmux_exact_present=true pnp_normal_stack=true parent_present=true mi00_media_started=true mi01_management_started=true request_sent=true stable_normal=1 stable_quicktime_residual=0
+2026-12-17 12:49:54.425 [tid=3912459406752164837] [seq=43] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 observation=verified_normal usbmux_exact_present=true pnp_normal_stack=true parent_present=true mi00_media_started=true mi01_management_started=true request_sent=true stable_normal=2 stable_quicktime_residual=0
+2026-12-17 12:49:54.425 [tid=3912459406752164837] [seq=44] [level=INFO] [category=usb] [session=0000684C-000000C76A9C9C21] usb_configuration_restore backend=libusb0 result=normal disable_requested=true
+
+6. Post-test host state (verified after both attempts)
+   - Apple device present in normal config: Apple iPhone (MI_00), Apple Mobile Device USB Device (MI_01), Apple Mobile Device Ethernet (MI_02), Apple Mobile Device USB Composite Device
+   - parent UpperFilters=[libusb0] LowerFilters=[AppleLowerFilter] Service=[usbccgp] (unchanged)
+   - libusb0 kernel service still present/running as before; UsbDk untouched
+   - no WiredLiveCaptureTest / WiredAudioEngine capture process left running
+
+7. What this proves / what is still open
+   PROVEN on hardware: backend order fix (libusb1 target_not_found -> libusb0 selected, no UsbDk attempt); helper activation (activate exit_code=0);
+   QuickTime interface claim (configuration=5, interface=2, exact_serial=true); state reaches Handshaking; stop/restore (restore exit_code=0) returns the phone to normal Apple config.
+   NOT YET PROVEN: real PING from the iPhone and actual audio (AudioPackets > 0). Both agent runs got no PING; the retry saw 'QuickTime bulk write: libusb0 error -116' (upstream: keep the device unlocked).
+   Next: unlock the iPhone, keep the screen awake, deploy the 3-file runtime and retest via the app or rerun WiredLiveCaptureTest.exe.
+
+Full raw files: smoke/evidence/live-capture-output{,-retry}.txt, smoke/evidence/live-capture-native{,-retry}.log, smoke/evidence.txt

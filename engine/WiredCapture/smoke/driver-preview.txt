@@ -1,0 +1,51 @@
+PhoneAudioBridge wired audio - driver script preview (no phone, no elevation, no changes made)
+generated_utc=2026-12-16T18:01:38Z
+NOTE: This records non-mutating paths only. -WhatIf previews and the non-elevated refusal were exercised; no filter was installed, no System32 file was changed, and the Apple device stack was not modified.
+
+--- A. PowerShell parser check ---
+Install-WiredAudioFilter.ps1 parse_errors=0
+Uninstall-WiredAudioFilter.ps1 parse_errors=0
+
+--- B. Install-WiredAudioFilter.ps1 -WhatIf  (no Apple device present) ---
+[2026-12-17 02:01:39] PhoneAudioBridge wired-audio libusb0 filter installer
+[2026-12-17 02:01:39] script=D:\coding\iPhoneAudio\new\engine\WiredCapture\driver\Install-WiredAudioFilter.ps1 whatif=True force_payload=False admin=False
+[2026-12-17 02:01:39] payload hashes verified (install-filter.exe 1.2.6.0, libusb0.dll 1.2.6.0, libusb0.sys 1.2.6.0)
+[2026-12-17 02:01:48] present_apple_parents=0 filter_bound_apple_parents=0
+[2026-12-17 02:01:48] NO_DEVICE: No Apple iPhone/iPad USB parent is currently present. Connect and unlock the iPhone with a data cable (and tap Trust if prompted), then run this installer again.
+exit_code=3   (3 = NO_DEVICE expected)
+
+--- C. Install-WiredAudioFilter.ps1 -WhatIf -DeviceInstanceId <historical Apple parent>  (plan only) ---
+[2026-12-17 02:01:49] PhoneAudioBridge wired-audio libusb0 filter installer
+[2026-12-17 02:01:49] script=D:\coding\iPhoneAudio\new\engine\WiredCapture\driver\Install-WiredAudioFilter.ps1 whatif=True force_payload=False admin=False
+[2026-12-17 02:01:49] payload hashes verified (install-filter.exe 1.2.6.0, libusb0.dll 1.2.6.0, libusb0.sys 1.2.6.0)
+[2026-12-17 02:01:58] present_apple_parents=0 filter_bound_apple_parents=0
+[2026-12-17 02:01:58] WARN: USB\VID_05AC&PID_12A8\0000811000114D961AE1801E is not present right now; binding will apply when Windows next enumerates it.
+[2026-12-17 02:01:58] runtime: libusb0.dll=True libusb0.sys=True service=True existing_dll_version='1.4.0.0'
+[2026-12-17 02:01:58] reusing the existing libusb0 kernel runtime/service; only the per-device filter will be bound
+[2026-12-17 02:01:58] target_apple_parent=USB\VID_05AC&PID_12A8\0000811000114D961AE1801E
+[2026-12-17 02:01:58] WHATIF would run: "D:\coding\iPhoneAudio\new\engine\WiredCapture\driver\amd64\install-filter.exe" i "-di=USB\VID_05AC&PID_12A8\0000811000114D961AE1801E" (working directory: D:\coding\iPhoneAudio\new\engine\WiredCapture\driver\amd64)
+[2026-12-17 02:01:58] WHATIF would verify UpperFilters contains libusb0 + Services\libusb0 exists, then ask for an iPhone replug. No change made.
+exit_code=0   (0 = preview only)
+
+--- D. Install-WiredAudioFilter.ps1 without elevation (non-WhatIf) ---
+[2026-12-17 02:01:59] PhoneAudioBridge wired-audio libusb0 filter installer
+[2026-12-17 02:01:59] script=D:\coding\iPhoneAudio\new\engine\WiredCapture\driver\Install-WiredAudioFilter.ps1 whatif=False force_payload=False admin=False
+[2026-12-17 02:01:59] payload hashes verified (install-filter.exe 1.2.6.0, libusb0.dll 1.2.6.0, libusb0.sys 1.2.6.0)
+[2026-12-17 02:01:59] ERROR: Administrator rights are required. Re-run from an elevated PowerShell (UAC). No change was made.
+exit_code=5   (5 = administrator rights required)
+
+--- E. Uninstall-WiredAudioFilter.ps1 -WhatIf ---
+[2026-12-17 02:01:59] PhoneAudioBridge wired-audio libusb0 filter uninstaller
+[2026-12-17 02:01:59] script=D:\coding\iPhoneAudio\new\engine\WiredCapture\driver\Uninstall-WiredAudioFilter.ps1 whatif=True admin=False
+[2026-12-17 02:01:59] install-filter.exe hash verified
+[2026-12-17 02:01:59] filter_bound_apple_parents=0
+[2026-12-17 02:01:59] NOTHING_TO_DO: No Apple mobile USB parent currently has libusb0 in UpperFilters. The Apple USB stack is untouched.
+exit_code=0   (0 = nothing to remove or preview)
+
+--- F. Post-check: System32 libusb0 files unchanged by the previews ---
+C:\Windows\System32\libusb0.dll unchanged=True sha256=ae3b2f271ffcbc856e01c0f9678f869bd89d692895258b783379fb1f8a5c7af0
+C:\Windows\System32\drivers\libusb0.sys unchanged=True sha256=2e73f53ac43a337a122f3d055a7bcda1fee58ba75a7b0f168a66a3ee2e71a8b1
+Apple filter bindings after previews: []
+libusb0 service still present: True
+
+RESULT: preview-only checks completed; no driver state changed. Actual install/uninstall requires an iPhone attached and an elevated run.

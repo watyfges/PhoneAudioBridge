@@ -1,0 +1,78 @@
+{
+    "name":  "AirPlayServer AirPlayCore runtime (trimmed for iPhone Audio Bridge wireless receiver)",
+    "upstream":  {
+                     "project":  "xenos1337/AirPlayServer",
+                     "version":  "v1.4.0",
+                     "commit":  "12238199f1b277415e481b6264619ee1ced05c32",
+                     "releaseUrl":  "https://github.com/xenos1337/AirPlayServer/releases/tag/v1.4.0",
+                     "releaseDate":  "2026-12-15",
+                     "license":  "MIT (project; see licenses/README.md for bundled third-party licenses)",
+                     "appBinaryVersion":  "1.4.0+12238199f1b277415e481b6264619ee1ced05c32"
+                 },
+    "asset":  {
+                  "name":  "AirPlayServer-Portable-x64.zip",
+                  "size":  4000888,
+                  "sha256":  "5c7a5b28c6e131ff501cf2f528ce338eb235cc98a73e1291fcdd106762d7f9e5",
+                  "sha256MatchesPublishedAsset":  true,
+                  "url":  "https://github.com/xenos1337/AirPlayServer/releases/download/v1.4.0/AirPlayServer-Portable-x64.zip",
+                  "sha256FileUrl":  "https://github.com/xenos1337/AirPlayServer/releases/download/v1.4.0/AirPlayServer-Portable-x64.sha256"
+              },
+    "totalBytes":  5047296,
+    "files":  [
+                  {
+                      "name":  "airplay2dll.dll",
+                      "size":  440320,
+                      "sha256":  "6d1e821c69c55277e1441bc4678b77e77e747da54be7732a559df919dfff3639"
+                  },
+                  {
+                      "name":  "AirPlayCore.dll",
+                      "size":  102400,
+                      "sha256":  "85cf64e98a2303bdb031438775d9f353a278ea30af3f28191df1327b7cbe561a"
+                  },
+                  {
+                      "name":  "avcodec-62.dll",
+                      "size":  1845248,
+                      "sha256":  "447d9ed7cf6d8e83f533eafff5c34cc6f787af87e05287d63bcac8168e89d97f"
+                  },
+                  {
+                      "name":  "avutil-60.dll",
+                      "size":  1008640,
+                      "sha256":  "961001274b82ad2949e408782f3fcddae2aa079344ae11d60db28a5b3df70401"
+                  },
+                  {
+                      "name":  "dnssd.dll",
+                      "size":  51200,
+                      "sha256":  "577e63a2b3fc6bafea834b40a830753653edc61bdd03a6818ef25f9956f3ed83"
+                  },
+                  {
+                      "name":  "SDL2.dll",
+                      "size":  1599488,
+                      "sha256":  "32ef4501d8c81b7f34e700da215f14ec52d61d11c7c18756d9c38d6e4f24ec1a"
+                  }
+              ],
+    "excludedFromOfficialArchive":  [
+                                        {
+                                            "name":  "swscale-9.dll",
+                                            "reason":  "Not loaded by AirPlayCore at runtime; verified via loaded-module inspection (only 6 DLLs loaded). FFmpeg build enables swscale but the receiver never calls it."
+                                        },
+                                        {
+                                            "name":  "msys-2.0.dll",
+                                            "reason":  "Not imported by any shipped DLL (dumpbin /dependents) and not loaded at runtime."
+                                        },
+                                        {
+                                            "name":  "AirPlayServer.exe / AirPlayServer.dll / AirPlayServer.deps.json / AirPlayServer.runtimeconfig.json",
+                                            "reason":  "WPF UI app and updater, not needed for receiving."
+                                        },
+                                        {
+                                            "name":  "licenses/*, LICENSE, THIRD_PARTY_NOTICES.md",
+                                            "reason":  "Reproduced under ../licenses/ with extra notices."
+                                        }
+                                    ],
+    "prerequisites":  [
+                          "x64 Windows 10 or later",
+                          "Apple Bonjour for Windows with the \"Bonjour Service\" running",
+                          "Microsoft Visual C++ 2015-2022 runtime x64 (14.51.36247.0 tested; not bundled)",
+                          ".NET 10 runtime for the host app (not bundled)"
+                      ],
+    "verification":  "engine/AirPlayReceiver/smoke/evidence.txt"
+}

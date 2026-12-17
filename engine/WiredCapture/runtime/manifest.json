@@ -1,0 +1,49 @@
+{
+    "schema":  1,
+    "product":  "PhoneAudioBridge Wired Audio Engine",
+    "engine":  "WiredAudioEngine.dll",
+    "nativeApiVersion":  18,
+    "version":  "1.8.6-pre2+phoneaudiobridge.1",
+    "builtUtc":  "2026-12-17T04:45:52Z",
+    "architecture":  "x64",
+    "sourceRepository":  "https://github.com/RayrenSX/iPhoneMirror",
+    "sourceRevision":  "641c55bc5a90fbe3d0e895b2188ec8e2823bde42",
+    "sourceTag":  "v1.8.6-pre2",
+    "sourceLicense":  "GPL-3.0-only",
+    "fork":  "Audio-only fork of Mirract C++ Core; patch in native/audio-only.patch; sources in native/",
+    "helper":  "iPhoneMirror.UsbConfigurationSwitch.exe must sit next to WiredAudioEngine.dll (LibUsb0Transport resolves it from the DLL directory); used for libusb0 QuickTime activate/restore/reconnect.",
+    "builtWith":  "MSVC 14.43.34808 (VS 2022 BuildTools), Windows SDK 10.0.22000.0, CMake 4.5.1",
+    "files":  [
+                  {
+                      "name":  "WiredAudioEngine.dll",
+                      "bytes":  1452544,
+                      "sha256":  "e83fc939fb7873c6cf928660e3829fd6778ceb49daad539162c84c7469b715be",
+                      "license":  "GPL-3.0-only (derived from Mirract iPhoneMirror.Core)"
+                  },
+                  {
+                      "name":  "libusb-1.0.dll",
+                      "bytes":  158720,
+                      "sha256":  "5072054cb3002ae071f382ad5c2c2b0092d9451c537d0c13444c2b6f968f7251",
+                      "license":  "LGPL-2.1-or-later / see third_party/libusb/COPYING"
+                  },
+                  {
+                      "name":  "iPhoneMirror.UsbConfigurationSwitch.exe",
+                      "bytes":  515584,
+                      "sha256":  "239addf32a4431fccc62368cdd560c43a6f02bb047686bb1e5aad2816e2dbbcb",
+                      "license":  "GPL-3.0-only (derived from Mirract Core tools)"
+                  }
+              ],
+    "runtimeDependenciesNotShipped":  [
+                                          {
+                                              "name":  "libusb0.dll",
+                                              "path":  "%SystemRoot%\\System32\\libusb0.dll",
+                                              "reason":  "Installed with the libusb-win32 filter driver; WiredAudioEngine delay-loads it, so the engine loads and initializes without it."
+                                          }
+                                      ],
+    "companionFiles":  [
+                           "WiredAudioEngine.cs",
+                           "smoke/evidence.txt",
+                           "licenses/",
+                           "INTEGRATION.md"
+                       ]
+}

@@ -1,0 +1,449 @@
+# PhoneAudioBridge wired audio-only fork of Mirract C++ Core
+# Upstream: https://github.com/RayrenSX/iPhoneMirror
+# Base revision: 641c55bc5a90fbe3d0e895b2188ec8e2823bde42 (v1.8.6-pre2)
+# Apply with: git apply --directory=. audio-only.patch  (from a clean upstream checkout root)
+# License: GPL-3.0-only (the fork is a derivative work of Mirract)
+#
+# Includes: audio-only capture patch, build-SDK compatibility fallbacks,
+# PhoneAudioBridge USB backend selection fix (libusb0 before UsbDk on a
+# libusb0-filtered Apple stack + activation guard), and usbdk_available().
+# Upstream tools/UsbConfigurationSwitch.cpp, UsbDeviceReconnect.{cpp,h} are
+# copied unchanged (see native/UPSTREAM.md); they are not part of this diff.
+#
+--- a/src/Core/src/Capture/CaptureSession.cpp
++++ b/src/Core/src/Capture/CaptureSession.cpp
+@@ -38,8 +38,20 @@
+ #include <utility>
+ #include <vector>
+ 
++#ifndef WIRED_AUDIO_ONLY
++#define WIRED_AUDIO_ONLY 0
++#endif
++
+ namespace iPhoneMirror::capture {
+ namespace {
++
++// PhoneAudioBridge audio-only fork. When enabled, the capture session keeps
++// the upstream QuickTime/USB/WASAPI pipeline but:
++//   * marks the QuickTime session audio_only (no video sample parsing/queue);
++//   * never starts the video decoder worker;
++//   * never fails a session for "no video frames" or idle media silence;
++//   * leaves USB transport/disconnect failures and stop handling unchanged.
++constexpr bool kAudioOnly = WIRED_AUDIO_ONLY != 0;
+ 
+ std::binary_semaphore usb_transition_gate{1};
+ // Guards the try_begin/end_usb_device_discovery pairing so end() never
+@@ -1028,44 +1040,49 @@
+                 backend_name(backend), detail));
+         };
+ 
+-        std::vector<UsbBackend> backend_order;
+-        const auto append_backend = [&](UsbBackend backend) {
+-            if (std::find(backend_order.begin(), backend_order.end(), backend) ==
+-                backend_order.end()) backend_order.push_back(backend);
+-        };
+         const auto active_backend = preferred_active_usb_backend();
+         const bool unsafe_filter_stack =
+             filter_safety.safety != device::AppleUsbFilterSafety::Safe;
+-        if (unsafe_filter_stack) {
+-            // AppleUsbFilter has a known WDF handle-lifetime failure when the
+-            // legacy libusb0 path changes the QuickTime configuration. Prefer
+-            // the WinUSB/libusb-1 backend (and UsbDk when installed) so this
+-            // process does not enter that filter unless no safer backend can
+-            // open the exact device. The libusb0 fallback preserves wired
+-            // capture on installations that only expose the legacy filter.
+-            append_backend(use_usbdk ? UsbBackend::UsbDk : UsbBackend::LibUsb1);
+-            append_backend(use_usbdk ? UsbBackend::LibUsb1 : UsbBackend::UsbDk);
+-            if (active_backend)
+-                append_backend(static_cast<UsbBackend>(*active_backend));
+-            append_backend(UsbBackend::LibUsb0);
++        // PhoneAudioBridge fix (backend selection): upstream ordered the unsafe
++        // (libusb0-filtered) stack as libusb1 -> UsbDk -> libusb0. On machines
++        // where unrelated software installed UsbDk (System32\UsbDkHelper.dll,
++        // service running), UsbDk enumerates the normal-configuration Apple
++        // parent, wins the preflight, and then the activation worker cannot
++        // find the device after the QuickTime PnP transition (-2101). Put the
++        // backend that actually owns the filtered interface (libusb0) ahead of
++        // UsbDk, keep the safer non-libusb0 backend as the first probe, and
++        // never let a non-libusb0 backend switch configurations on this stack.
++        // The pure ordering rule lives in Capture/UsbBackendSelection.h and is
++        // covered by WiredBackendSelectionTests.
++        const auto backend_order = detail::plan_usb_backend_order(
++            unsafe_filter_stack, use_usbdk,
++            active_backend ? std::optional<UsbBackend>(
++                static_cast<UsbBackend>(*active_backend)) : std::nullopt);
++        {
++            std::string order_text;
++            for (const auto backend : backend_order) {
++                if (!order_text.empty()) order_text += ',';
++                order_text += detail::usb_backend_name(backend);
++            }
+             logging::write(std::format(
+-                "usb_backend_order safety={} preferred=non_libusb0 active_backend={} order=libusb1_or_usbdk_then_fallback",
++                "usb_backend_order safety={} safety_diagnostic=\"{}\" preferred={} active_backend={} order={}",
+                 filter_safety.safety == device::AppleUsbFilterSafety::Unsafe
+-                    ? "unsafe" : "indeterminate",
+-                active_backend ? std::to_string(*active_backend) : "none"));
+-        } else {
+-            // Continue on the backend already used by a live session whenever
+-            // it can see the target. This keeps active-device topology keys in
+-            // the same namespace and avoids a cross-backend descriptor reopen.
+-            if (active_backend)
+-                append_backend(static_cast<UsbBackend>(*active_backend));
+-            append_backend(UsbBackend::LibUsb0);
+-            append_backend(use_usbdk ? UsbBackend::UsbDk : UsbBackend::LibUsb1);
+-            append_backend(use_usbdk ? UsbBackend::LibUsb1 : UsbBackend::UsbDk);
++                    ? "unsafe"
++                    : filter_safety.safety == device::AppleUsbFilterSafety::Safe
++                        ? "safe" : "indeterminate",
++                filter_safety.diagnostic,
++                unsafe_filter_stack ? "libusb1_then_libusb0_then_usbdk"
++                                    : "active_then_libusb0_and_non_libusb0",
++                active_backend ? std::to_string(*active_backend) : "none",
++                order_text));
+         }
+ 
+         for (const auto backend : backend_order) {
+             record_backend(backend, "begin");
++            if (backend == UsbBackend::UsbDk && !transport::usbdk_available()) {
++                record_backend(backend, "unavailable UsbDkHelper.dll not installed");
++                continue;
++            }
+             if (backend == UsbBackend::LibUsb0) {
+                 if (!transport::libusb0_available()) {
+                     record_backend(backend, "unavailable");
+@@ -1120,6 +1137,21 @@
+                 if (!device->can_open) {
+                     failure = "libusb sees the iPhone but cannot open it; check the USB filter backend";
+                     record_backend(backend, "target_not_openable");
++                    continue;
++                }
++                if (detail::backend_needs_quicktime_activation_skip(
++                        unsafe_filter_stack, backend,
++                        device->quicktime_configuration)) {
++                    // UsbDk/libusb1 can enumerate the normal Apple parent while
++                    // libusb0 is stacked, but they cannot complete the QuickTime
++                    // configuration transition on that stack. Reject the
++                    // candidate here so the preflight reaches libusb0 instead
++                    // of failing later in the worker.
++                    failure = std::format(
++                        "{} found the iPhone in its normal (non-QuickTime) configuration on a libusb0-filtered USB stack; skipping activation through this backend",
++                        backend_name(backend));
++                    record_backend(backend,
++                        "target_found_normal_config_requires_activation_skipped_on_libusb0_stack");
+                     continue;
+                 }
+                 usb_backend_ = backend;
+@@ -1445,6 +1477,7 @@
+     // Always negotiate the audio stream. The playback toggle is deliberately
+     // local so it can be switched on again without restarting USB/QuickTime.
+     session_options.request_audio = true;
++    if (kAudioOnly) session_options.audio_only = true;
+     if (preferences_.usb_projection_mode == UsbProjectionMode::AirPlay &&
+         preferences_.usb_requested_width != 0 && preferences_.usb_requested_height != 0) {
+         logging::write(std::format("advanced_usb_request={}x{}",
+@@ -1661,7 +1694,7 @@
+         // The queue preserves normal H.264 reference order. If it overflows,
+         // the producer keeps the most recent decodable chain and any required
+         // headers, then marks the IDR where the worker should resume.
+-        std::jthread video_worker([&](std::stop_token worker_token) noexcept {
++        auto video_worker_body = [&](std::stop_token worker_token) noexcept {
+             try {
+             std::unique_ptr<media::MediaFoundationVideoDecoder> video_decoder;
+             std::optional<coremedia::FormatDescription> current_format;
+@@ -2283,10 +2316,14 @@
+                 video_worker_failure.capture_current();
+                 video_queue_cv.notify_all();
+             }
+-        });
++        };
++        // Audio-only fork: keep the worker body compiled for source parity but
++        // never start it, so no Media Foundation decoder is instantiated.
++        std::jthread video_worker;
++        if constexpr (!kAudioOnly) video_worker = std::jthread(std::move(video_worker_body));
+         bool quicktime_open_recovered{};
+         bool newly_activated_libusb0{};
+-        if (preferences_.usb_projection_mode == UsbProjectionMode::AirPlay &&
++        if (!kAudioOnly && preferences_.usb_projection_mode == UsbProjectionMode::AirPlay &&
+             !media::BundledH264Decoder::available()) {
+             failure_stage = FailureStage::Decoder;
+             failure_kind = FailureKind::VideoStream;
+@@ -2546,6 +2583,7 @@
+                 native.width, native.height, preferences_.usb_requested_width,
+                 preferences_.usb_requested_height, true, tablet, diagnostic_display).session_options;
+             session_options.request_audio = true;
++            if (kAudioOnly) session_options.audio_only = true;
+             protocol = quicktime::SessionProtocol(session_options);
+             logging::write("usb_projection native_airplay=true h264_444=true orientation=springboard");
+             logging::write(std::format("usb_projection native_canvas_request={}x{}",
+@@ -2591,7 +2629,7 @@
+         detail::StreamingSilenceWatchdog video_silence_watchdog;
+         auto next_phone_audio_usb_check = std::chrono::steady_clock::time_point::min();
+         const auto request_fast_reconnect_for_missing_frame_rate = [&] {
+-            if (display_reconfigure.pending() ||
++            if (kAudioOnly || display_reconfigure.pending() ||
+                 device_audio_route_.load(std::memory_order_acquire)) return;
+             const auto now = std::chrono::steady_clock::now();
+             if (video_silence_watchdog.silence_duration(now) <
+@@ -2616,6 +2654,14 @@
+         const auto detect_streaming_media_silence = [&] {
+             const auto now = std::chrono::steady_clock::now();
+             if (!media_silence_watchdog.expired(now)) return;
++            if (kAudioOnly && device::is_apple_usb_parent_present(serial_)) {
++                // Audio-only fork: an idle iPhone may legitimately send no PCM
++                // for long periods (no system sound is playing). Keep the
++                // session alive while the Apple USB parent is still present; a
++                // missing parent falls through to the existing disconnect path.
++                media_silence_watchdog.arm(now);
++                return;
++            }
+ 
+             const bool phone_audio = device_audio_route_.load(std::memory_order_acquire) &&
+                 protocol.state() != quicktime::SessionState::Stopped;
+@@ -2804,7 +2850,8 @@
+                     std::chrono::steady_clock::now() - usb_read_started).count());
+             video_worker_failure.rethrow_if_set();
+             const auto frame_check_at = std::chrono::steady_clock::now();
+-            if (protocol.state() != quicktime::SessionState::WaitingForPing &&
++            if (!kAudioOnly &&
++                protocol.state() != quicktime::SessionState::WaitingForPing &&
+                 frame_check_at >= next_decoded_frame_check) {
+                 next_decoded_frame_check = frame_check_at + std::chrono::milliseconds(250);
+                 const bool received_video = protocol.video_frames() != 0;
+@@ -3116,11 +3163,13 @@
+                         audio_age_ns >= 0 &&
+                         audio_age_ns <= std::chrono::duration_cast<
+                             std::chrono::nanoseconds>(std::chrono::seconds(3)).count();
+-                    snapshot_.message = !video_protected
+-                        ? L"投屏中"
+-                        : audio_active
+-                            ? L"DRM_VIDEO_PROTECTED_AUDIO_ACTIVE"
+-                            : L"DRM_VIDEO_PROTECTED_AUDIO_INACTIVE";
++                    snapshot_.message = kAudioOnly
++                        ? L"音频串流中"
++                        : !video_protected
++                            ? L"投屏中"
++                            : audio_active
++                                ? L"DRM_VIDEO_PROTECTED_AUDIO_ACTIVE"
++                                : L"DRM_VIDEO_PROTECTED_AUDIO_INACTIVE";
+                     snapshot_.video_frames = protocol.video_frames();
+                     snapshot_.audio_packets = protocol.audio_packets();
+                     const auto now = media_received_at;
+
+--- a/src/Core/src/Capture/CaptureSession.h
++++ b/src/Core/src/Capture/CaptureSession.h
+@@ -3,6 +3,7 @@
+ #include "Capture/DecoderSwitchCoordinator.h"
+ #include "Capture/ICaptureSession.h"
+ #include "Capture/PreviewAudioSync.h"
++#include "Capture/UsbBackendSelection.h"
+ #include "Protocol/QuickTimeSession.h"
+ 
+ #include <atomic>
+@@ -391,7 +392,6 @@
+     void request_display_orientation(bool landscape) noexcept override;
+ 
+ private:
+-    enum class UsbBackend { LibUsb1, UsbDk, LibUsb0 };
+     std::string serial_;
+     CapturePreferences preferences_;
+     std::wstring product_type_;
+
+--- a/src/Core/src/Protocol/QuickTimeSession.h
++++ b/src/Core/src/Protocol/QuickTimeSession.h
+@@ -44,6 +44,11 @@
+     // it only with that decoder AND a live system-direction monitor. Native
+     // sample attachments keep orientation zero even while content rotates.
+     bool native_airplay{false};
++    // PhoneAudioBridge audio-only fork: negotiate the same display session
++    // (the QuickTime capture path uses it to deliver system audio) but never
++    // hand video samples to a decoder. Video packets are still counted and
++    // credited with NEED so the device keeps the audio stream flowing.
++    bool audio_only{false};
+ };
+ 
+ struct SessionEvent {
+
+--- a/src/Core/src/Protocol/QuickTimeSession.cpp
++++ b/src/Core/src/Protocol/QuickTimeSession.cpp
+@@ -328,6 +328,21 @@
+             if (packet.is_video_sample()) {
+                 const bool tearing_down = state_ == SessionState::Stopping ||
+                     state_ == SessionState::Stopped;
++                if (options_.audio_only) {
++                    // Audio-only fork: keep packet accounting and the per-sample
++                    // NEED credit that the device expects, but do not parse or
++                    // retain the H.264 payload. No decoder ever sees this data.
++                    ++video_frames_;
++                    last_video_sample_at_ = std::chrono::steady_clock::now();
++                    if (!tearing_down && device_video_clock_ != 0) {
++                        ++need_sent_;
++                        event.outbound.push_back(make_need(device_video_clock_));
++                    }
++                    if (!tearing_down) state_ = SessionState::Streaming;
++                    // Non-empty optional carrying an empty sample: CaptureSession
++                    // uses this only to refresh its stream watchdogs and state.
++                    event.video_sample.emplace();
++                } else {
+                 const auto envelope = coremedia::parse_sample_envelope(packet.payload);
+                 auto sample = coremedia::parse_sample_buffer(envelope.serialized_sample_buffer);
+                 if (sample.format) video_format_ = sample.format;
+@@ -358,6 +373,7 @@
+                 // Streaming and suppress the final HPD0 release control.
+                 if (!tearing_down)
+                     state_ = SessionState::Streaming;
++                }
+             } else if (packet.is_audio_sample()) {
+                 const auto envelope = coremedia::parse_sample_envelope(packet.payload);
+                 auto sample = coremedia::parse_sample_buffer(envelope.serialized_sample_buffer);
+
+--- a/src/Core/src/Media/MediaFoundationDecoder.cpp
++++ b/src/Core/src/Media/MediaFoundationDecoder.cpp
+@@ -155,7 +155,12 @@
+     switch (value) {
+     case MFVideoPrimaries_BT709: return coremedia::ColorPrimaries::Bt709;
+     case MFVideoPrimaries_BT2020: return coremedia::ColorPrimaries::Bt2020;
+-    case MFVideoPrimaries_Display_P3: return coremedia::ColorPrimaries::DisplayP3;
++    // MFVideoPrimaries_Display_P3 (= 13) was added to mfobjects.h after the
++    // Windows SDK 10.0.22000.0 installed on the build machine. The numeric
++    // value is stable per Microsoft's MFVideoPrimaries documentation. Video
++    // decoding is never used by the audio-only engine; this keeps source
++    // parity with upstream for newer SDKs.
++    case 13U: return coremedia::ColorPrimaries::DisplayP3;
+     default: return coremedia::ColorPrimaries::Unspecified;
+     }
+ }
+
+--- a/src/WirelessHost/HostCommon.h
++++ b/src/WirelessHost/HostCommon.h
+@@ -16,6 +16,18 @@
+ #include <string_view>
+ 
+ #include <Windows.h>
++
++// PhoneAudioBridge fork compatibility: these App Control error codes were
++// added to winerror.h after Windows SDK 10.0.22000.0, which is the newest SDK
++// installed on the build machine. The values match Microsoft's win32metadata
++// winerror.h (and are stable Win32 error codes). Define only when absent so a
++// newer SDK keeps its own definitions.
++#ifndef ERROR_SYSTEM_INTEGRITY_REPUTATION_UNFRIENDLY_FILE
++#define ERROR_SYSTEM_INTEGRITY_REPUTATION_UNFRIENDLY_FILE 4580L
++#endif
++#ifndef ERROR_SYSTEM_INTEGRITY_WHQL_NOT_SATISFIED
++#define ERROR_SYSTEM_INTEGRITY_WHQL_NOT_SATISFIED 4583L
++#endif
+ 
+ namespace iPhoneMirror::host_common {
+ 
+
+--- a/src/Core/src/Transport/QtUsbTransport.h
++++ b/src/Core/src/Transport/QtUsbTransport.h
+@@ -184,5 +184,10 @@
+ [[nodiscard]] UsbRuntimeProbe probe_usb_runtime() noexcept;
+ [[nodiscard]] UsbRuntimeProbe probe_usb_runtime(
+     UsbRuntimeProbeSource& source, bool probe_backends = false) noexcept;
++// Cheap read-only check that the optional UsbDk runtime helper is installed
++// (System32\UsbDkHelper.dll or Program Files\UsbDk Runtime Library\...).
++// The capture preflight uses this to avoid trying UsbDk on machines without it;
++// UsbDk is never required by PhoneAudioBridge.
++[[nodiscard]] bool usbdk_available() noexcept;
+ 
+ } // namespace iPhoneMirror::transport
+
+--- a/src/Core/src/Transport/QtUsbTransport.cpp
++++ b/src/Core/src/Transport/QtUsbTransport.cpp
+@@ -596,4 +596,8 @@
+     return probe;
+ }
+ 
++bool usbdk_available() noexcept {
++    return usbdk_helper_installed();
++}
++
+ } // namespace iPhoneMirror::transport
+
+--- /dev/null
++++ b/src/Core/src/Capture/UsbBackendSelection.h
+@@ -0,0 +1,82 @@
++#pragma once
++
++#include <algorithm>
++#include <optional>
++#include <vector>
++
++namespace iPhoneMirror::capture {
++
++// USB backends the capture preflight can try, in no particular order.
++enum class UsbBackend {
++    LibUsb1,
++    UsbDk,
++    LibUsb0,
++};
++
++namespace detail {
++
++[[nodiscard]] constexpr const char* usb_backend_name(UsbBackend backend) noexcept {
++    switch (backend) {
++    case UsbBackend::LibUsb0: return "libusb0";
++    case UsbBackend::UsbDk: return "usbdk";
++    case UsbBackend::LibUsb1: return "libusb1";
++    }
++    return "unknown";
++}
++
++// Chooses the read-only preflight order for the USB backends.
++//
++// unsafe_filter_stack means device::inspect_apple_usb_filter_stack() found
++// libusb0 in the selected Apple parent's UpperFilters together with Apple's
++// lower/KMDF filters. Only the libusb0 filter owns the vendor capture interface
++// in that configuration, and libusb1/UsbDk cannot follow the QuickTime PnP
++// re-enumeration (they fail with "device not found" at activation). Upstream
++// tried libusb1, then UsbDk, then libusb0; on machines where an unrelated
++// software installed UsbDk (System32\UsbDkHelper.dll present, service running)
++// UsbDk enumerates the normal-config Apple parent, wins the preflight, and the
++// worker then fails. PhoneAudioBridge therefore keeps the safer non-libusb0
++// backend as the first probe but moves libusb0 ahead of UsbDk.
++//
++// The "safe" (no libusb0 filter) order retains upstream's order: continue on
++// the live session's backend first, then libusb0, then libusb1/UsbDk.
++[[nodiscard]] inline std::vector<UsbBackend> plan_usb_backend_order(
++    bool unsafe_filter_stack, bool use_usbdk,
++    std::optional<UsbBackend> active_backend) {
++    std::vector<UsbBackend> order;
++    const auto append = [&order](UsbBackend backend) {
++        if (std::find(order.begin(), order.end(), backend) == order.end())
++            order.push_back(backend);
++    };
++    const auto preferred = use_usbdk ? UsbBackend::UsbDk : UsbBackend::LibUsb1;
++    const auto secondary = use_usbdk ? UsbBackend::LibUsb1 : UsbBackend::UsbDk;
++    if (unsafe_filter_stack) {
++        append(preferred);
++        // The device is bound to the libusb0 upper filter: libusb1 cannot see
++        // it and UsbDk cannot complete the configuration transition. Try the
++        // backend that owns the interface before UsbDk.
++        append(UsbBackend::LibUsb0);
++        append(secondary);
++        if (active_backend) append(*active_backend);
++    } else {
++        if (active_backend) append(*active_backend);
++        append(UsbBackend::LibUsb0);
++        append(preferred);
++        append(secondary);
++    }
++    return order;
++}
++
++// On a libusb0-filtered Apple parent, a backend other than libusb0 can only be
++// used when the device is already in its QuickTime configuration and therefore
++// needs no configuration switch through that foreign backend. A normal-Apple
++// configuration candidate found by UsbDk/libusb1 must be rejected so the
++// preflight reaches the libusb0 attempt that actually owns the interface.
++[[nodiscard]] constexpr bool backend_needs_quicktime_activation_skip(
++    bool unsafe_filter_stack, UsbBackend backend,
++    bool quicktime_configuration_present) noexcept {
++    return unsafe_filter_stack && backend != UsbBackend::LibUsb0 &&
++        !quicktime_configuration_present;
++}
++
++} // namespace detail
++} // namespace iPhoneMirror::capture
